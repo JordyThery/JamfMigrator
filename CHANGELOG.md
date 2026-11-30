@@ -1,7 +1,17 @@
 # Changelog
 
-## 1.2.4 — 2026-11-30
+## 1.3.0 — 2026-11-30
 
+- A Preview that couldn’t read a type or a tenant now says so, names the types and offers Preview Again, instead of saying there is nothing to do. Clone Tenant doesn’t move on from such a Preview, and the sidebar names a tenant that didn’t answer.
+- Checking and unchecking objects and object types can be undone with Edit › Undo (⌘Z), for the current Preview. A new Preview starts afresh.
+- The Migration menu has Check All and Uncheck All for the object types and for the objects of the type on screen; the toolbar’s Select menu names the type.
+- Clone Tenant reopens on the step it was closed on while its plan is loaded, lists each object that wasn’t written with Jamf’s reason, has Verify Again when Verify finds differences, and keeps its buttons in reach on every step.
+- The run window opens with how the run ended, and Resume Run stands out when there is something left to do. Objects a run didn’t finish are called “Not Written” (“Not Deleted” in delete mode) everywhere.
+- A run journal or payload export that can’t be saved is shown with the run’s results and noted in its report.
+- Verify and Backup show their progress per type, like Preview.
+- Alerts name the problem and offer the next step, such as Preview Again or opening the right Settings tab.
+- The object list’s filter appears only on a type’s objects, names the type, clears when you pick another type, and says when nothing matches. A type that wasn’t part of the Preview says so, with a Preview button.
+- VoiceOver announces when Preview, Run, the connection check, Backup and Verify finish, and each step of Clone Tenant; counts are read as words. The sidebar’s Check All and Uncheck All are easier to click.
 - Choosing username and password for a new Jamf Pro tenant in Settings › Connections no longer switches back to API client.
 
 ## 1.2.3 — 2026-11-28
