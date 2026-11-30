@@ -15,6 +15,9 @@ struct ContentView: View {
 
     @Environment(AppState.self) private var appState
     @Environment(UpdateChecker.self) private var updates
+    /// The window's Edit › Undo, for checks and the type selection.
+    @Environment(\.undoManager) private var undoManager
+    @Environment(\.openSettings) private var openSettings
     @State private var showRunConfirmation = false
     @State private var showRunSheet = false
     @State private var showCloneWizard = false
@@ -100,7 +103,11 @@ struct ContentView: View {
         .onChange(of: appState.wipeRequested) { takeMenuRequests() }
         .onChange(of: appState.runRequested) { takeMenuRequests() }
         // a menu command chosen while the window was closed opens it first
-        .onAppear { takeMenuRequests() }
+        .onAppear {
+            appState.undoManager = undoManager
+            takeMenuRequests()
+        }
+        .onChange(of: undoManager) { appState.undoManager = undoManager }
         .confirmationDialog(runConfirmationTitle, isPresented: $showRunConfirmation) {
             Button(appState.runConfirmationButton, role: appState.mode == .delete ? .destructive : nil) {
                 if appState.run() {
@@ -126,12 +133,23 @@ struct ContentView: View {
             UpdateView()
                 .environment(updates)
         }
-        .alert("Can’t Complete This Action", isPresented: .init(
+        // each problem has its own title, and a button for its next step
+        .alert(appState.lastError?.title ?? "", isPresented: .init(
             get: { appState.lastError != nil },
-            set: { if !$0 { appState.lastError = nil } })) {
-            Button("OK", role: .cancel) {}
-        } message: {
-            Text(appState.lastError ?? "")
+            set: { if !$0 { appState.lastError = nil } }), presenting: appState.lastError) { problem in
+            // plain buttons: an alert shows only those; the message names the Settings tab
+            switch problem.action {
+            case .previewAgain?:
+                Button("Preview Again") { appState.preview() }
+                Button("Cancel", role: .cancel) {}
+            case .openSettings?:
+                Button("Open Settings") { openSettings() }
+                Button("Cancel", role: .cancel) {}
+            case nil:
+                Button("OK", role: .cancel) {}
+            }
+        } message: { problem in
+            Text(problem.message)
         }
     }
 

@@ -26,15 +26,11 @@ struct RunView: View {
                 .font(.title2.weight(.semibold))
                 .accessibilityAddTraits(.isHeader)
 
-            if !appState.isRunning, let reason = appState.report?.stopReason {
-                Label(reason, systemImage: "exclamationmark.octagon.fill")
-                    .symbolRenderingMode(.multicolor)
+            // how the run ended, in one line: finished, with failures, or stopped
+            if !appState.isRunning, let report = appState.report {
+                RunOutcomeLine(report: report, mode: appState.mode)
                     .font(.callout)
-            } else if wasStopped, let report = appState.report {
-                Label("Stopped: \(report.doneOfChecked) done. Resume Run carries on where it left off.",
-                      systemImage: "pause.circle.fill")
-                    .statusColor(.orange)
-                    .font(.callout)
+                RunFileProblems(report: report)
             }
 
             if !appState.isRunning, let problem = appState.reportSaveError {
@@ -49,7 +45,7 @@ struct RunView: View {
             }
 
             if let report = appState.report {
-                ReportSummary(report: report)
+                ReportSummary(report: report, mode: appState.mode)
             } else {
                 EventLog(events: appState.runEvents)
             }
@@ -67,11 +63,16 @@ struct RunView: View {
                     StopButton()
                 } else {
                     if appState.canResume {
+                        // what's left to do is the next step
                         Button("Resume Run") { showResumeConfirmation = true }
+                            .buttonStyle(.borderedProminent)
                             .disabled(!appState.canRun)
+                        Button("Close") { dismiss() }
+                            .keyboardShortcut(.cancelAction)
+                    } else {
+                        Button("Close") { dismiss() }
+                            .keyboardShortcut(.defaultAction)
                     }
-                    Button("Close") { dismiss() }
-                        .keyboardShortcut(.defaultAction)
                 }
             }
         }
@@ -154,8 +155,91 @@ private struct EventLog: View {
     }
 }
 
+/// How a finished run ended, in one line with its symbol: the run sheet,
+/// Clone Tenant and Wipe Tenant say it the same way.
+struct RunOutcomeLine: View {
+    let report: RunReport
+    let mode: RunMode
+
+    var body: some View {
+        let outcome = AppState.runOutcome(report, mode: mode)
+        if report.stopReason != nil {
+            Label(outcome.text, systemImage: "exclamationmark.octagon.fill")
+                .symbolRenderingMode(.multicolor)
+        } else if report.wasStopped {
+            StatusLabel(outcome.text, systemImage: "pause.circle.fill", color: .orange)
+        } else {
+            StatusLabel(outcome.text, systemImage: outcome.isProblem ? "exclamationmark.triangle.fill" : "checkmark.circle.fill",
+                        color: outcome.isProblem ? .orange : .green)
+        }
+    }
+}
+
+/// Files a run couldn't write (the run journal, payload exports): shown
+/// with the outcome, never only in the activity log.
+struct RunFileProblems: View {
+    let report: RunReport
+
+    var body: some View {
+        ForEach(report.fileProblems, id: \.self) { problem in
+            StatusLabel(problem, systemImage: "exclamationmark.triangle.fill", color: .orange)
+                .font(.callout)
+                .textSelection(.enabled)
+        }
+    }
+}
+
+/// One object a run didn't write or delete: its name, badge and Jamf's
+/// reason. The run sheet, Clone Tenant and Wipe Tenant use the same row.
+struct NotDoneRow: View {
+    let entry: RunReportEntry
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            HStack {
+                Text(Self.title(entry))
+                Spacer()
+                RunStatusBadge(status: entry.status)
+            }
+            if let reason = Self.reason(entry.status) {
+                Text(reason)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .textSelection(.enabled)
+            }
+        }
+        .accessibilityElement(children: .combine)
+    }
+
+    /// "Scripts › Install Rosetta"
+    static func title(_ entry: RunReportEntry) -> String {
+        let type = ObjectRegistry.type(entry.type)?.displayName ?? entry.type
+        return "\(type) › \(entry.objectName.isEmpty ? "(unnamed)" : entry.objectName)"
+    }
+
+    static func reason(_ status: ObjectStatus) -> String? {
+        switch status {
+        case .failed(let reason), .blocked(let reason): reason
+        default: nil
+        }
+    }
+
+    /// Under the heading when Blocked rows are listed too: Resume Run
+    /// retries only the failed ones.
+    static func blockedNote(_ report: RunReport) -> String? {
+        guard report.failures.contains(where: { if case .blocked = $0.status { true } else { false } }) else { return nil }
+        return "Blocked objects are left out by design; Resume Run retries only the failed ones."
+    }
+
+    /// The section's name for these objects: one phrase in every place.
+    static func heading(_ mode: RunMode) -> String {
+        mode == .delete ? "Not Deleted" : "Not Written"
+    }
+}
+
 private struct ReportSummary: View {
     let report: RunReport
+    let mode: RunMode
 
     var body: some View {
         List {
@@ -172,21 +256,15 @@ private struct ReportSummary: View {
                 }
             }
             if !report.failures.isEmpty {
-                Section("Not Completed") {
+                Section {
                     ForEach(report.failures) { entry in
-                        VStack(alignment: .leading) {
-                            HStack {
-                                Text(entry.objectName)
-                                Spacer()
-                                RunStatusBadge(status: entry.status)
-                            }
-                            if case .failed(let reason) = entry.status {
-                                Text(reason).font(.caption).foregroundStyle(.secondary)
-                            }
-                            if case .blocked(let reason) = entry.status {
-                                Text(reason).font(.caption).foregroundStyle(.secondary)
-                            }
-                        }
+                        NotDoneRow(entry: entry)
+                    }
+                } header: {
+                    Text(NotDoneRow.heading(mode))
+                } footer: {
+                    if let note = NotDoneRow.blockedNote(report) {
+                        Text(note)
                     }
                 }
             }
@@ -238,7 +316,7 @@ private struct ReportSummary: View {
 }
 
 /// A run outcome's badge.
-private struct RunStatusBadge: View {
+struct RunStatusBadge: View {
     let status: ObjectStatus
 
     var body: some View {

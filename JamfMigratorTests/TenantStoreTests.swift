@@ -160,6 +160,77 @@ struct TenantStoreTests {
         #expect(tenant.connection.service == .jamfPro)
     }
 
+    // MARK: Sign-in kind (nil = API client, "" = username and password not typed yet)
+
+    @Test func choosingUsernameAndPasswordStaysChosenWithAnEmptyUsername() {
+        var tenant = Tenant(connection: Connection(name: "New tenant", service: .jamfPro))
+        var connection = tenant.connection
+        connection.signIn = .usernamePassword
+        tenant.connection = connection
+
+        #expect(tenant.username == "")
+        #expect(tenant.connection.signIn == .usernamePassword)
+        // setting back what was read keeps the choice
+        tenant.connection = tenant.connection
+        #expect(tenant.connection.signIn == .usernamePassword)
+    }
+
+    @Test func switchingBackToAPIClientClearsTheUsername() {
+        var tenant = Tenant(connection: Connection(name: "New tenant", service: .jamfPro))
+        var connection = tenant.connection
+        connection.signIn = .usernamePassword
+        tenant.connection = connection
+        #expect(tenant.username == "")
+
+        connection.signIn = .apiClient
+        tenant.connection = connection
+        #expect(tenant.username == nil)
+        #expect(tenant.connection.signIn == .apiClient)
+    }
+
+    @Test func aSavedTenantWithAnEmptyUsernameLoadsAsAPIClient() throws {
+        let json = #"""
+        {"clientId":"client-e","environmentId":"","id":"AAAAAAAA-0000-0000-0000-000000000005","isProtected":false,"name":"Tenant E","region":"us","serverURL":"https:\/\/jamf.example.com","username":""}
+        """#
+        let tenant = try JSONDecoder().decode(Tenant.self, from: Data(json.utf8))
+        #expect(tenant.username == nil)
+        #expect(tenant.connection.service == .jamfPro)
+        #expect(tenant.connection.signIn == .apiClient)
+    }
+
+    @Test func aTenantWithAUsernameRoundTripsUnchanged() throws {
+        let tenant = Tenant(name: "Tenant C", region: .eu, environmentId: "", clientId: "",
+                            serverURL: "https://direct.example.test", username: "admin-example", isProtected: true)
+        let decoded = try JSONDecoder().decode(Tenant.self, from: JSONEncoder().encode(tenant))
+        #expect(decoded == tenant)
+
+        var edited = tenant
+        edited.connection = tenant.connection
+        #expect(edited == tenant)
+        #expect(edited.connection.signIn == .usernamePassword)
+        #expect(edited.connection.username == "admin-example")
+    }
+
+    @Test func switchingToTheGatewayStillClearsTheServerURL() {
+        var tenant = Tenant(name: "Tenant D", serverURL: "https://jamf.example.com", username: "")
+        var connection = tenant.connection
+        connection.service = .jamfPlatform
+        tenant.connection = connection
+        #expect(tenant.serverURL == nil)
+        #expect(tenant.usesGateway)
+        #expect(tenant.connection.signIn == .apiClient)
+    }
+
+    @Test func anEmptyUsernameAndNoUsernameMakeDifferentConnectionKeys() {
+        let apiClient = Tenant(name: "Tenant D", serverURL: "https://jamf.example.com")
+        var notTyped = apiClient
+        notTyped.username = ""
+        #expect(AppState.connectionKey(apiClient) != AppState.connectionKey(notTyped))
+        // and the signed-in account rule treats both as no account
+        #expect(!MigrationPlanner.isSignedIn("", nil))
+        #expect(!MigrationPlanner.isSignedIn("", ""))
+    }
+
     @Test func anUnreadableFileIsKeptAndNotOverwritten() throws {
         let directory = try makeTempDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }

@@ -62,6 +62,7 @@ struct PlanSummaryView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 18) {
                     header(plan)
+                    ReadFailureBanner(plan: plan)
                     totals(plan)
                     if unchecked(plan) > 0 {
                         Label("\(Plural.count(unchecked(plan), "unchecked object")) \(unchecked(plan) == 1 ? "is" : "are") left out of the run.",
@@ -91,9 +92,7 @@ struct PlanSummaryView: View {
                  : "Delete from \(appState.destTenant?.name ?? "the tenant")")
                 .font(.title3.weight(.semibold))
                 .accessibilityAddTraits(.isHeader)
-            Text(appState.effectiveChangeCount == 0
-                 ? "Nothing to do — the destination already matches."
-                 : "Select a type below or in the sidebar to review its objects, then Run.")
+            Text(plan.outcomeLine(checkedChanges: appState.effectiveChangeCount))
                 .font(.callout)
                 .foregroundStyle(.secondary)
         }
@@ -147,6 +146,8 @@ struct PlanSummaryView: View {
                     .contentShape(.rect)
                 }
                 .buttonStyle(.plain)
+                // one spoken line, with commas instead of "·"
+                .accessibilityLabel(Self.spokenRow(type.displayName, rowSummary(plan.entries(for: type.key), mode: plan.mode)))
                 .accessibilityHint("Shows this type’s objects.")
                 Divider()
             }
@@ -154,6 +155,10 @@ struct PlanSummaryView: View {
     }
 
     // MARK: Helpers
+
+    static func spokenRow(_ type: String, _ summary: String) -> String {
+        "\(type): \(summary.replacingOccurrences(of: " · ", with: ", "))"
+    }
 
     private func rowSummary(_ entries: [ObjectPlan], mode: RunMode) -> String {
         var create = 0, update = 0, unchanged = 0, blocked = 0, delete = 0, keep = 0
@@ -188,6 +193,33 @@ struct PlanSummaryView: View {
 
     private func warningCount(_ plan: MigrationPlan) -> Int {
         plan.entries.filter { !$0.warnings.isEmpty }.count
+    }
+}
+
+/// Above a plan that Preview couldn't read completely: which types, the
+/// first reason, and Preview Again. Such a plan never reads as "Nothing to do".
+struct ReadFailureBanner: View {
+    @Environment(AppState.self) private var appState
+    let plan: MigrationPlan
+
+    var body: some View {
+        if let line = plan.readFailureLine {
+            VStack(alignment: .leading, spacing: 6) {
+                StatusLabel(line, systemImage: "exclamationmark.triangle.fill", color: .red)
+                    .font(.callout)
+                if let first = plan.firstReadFailure {
+                    Text(first)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .textSelection(.enabled)
+                        .padding(.leading, 24)
+                }
+                Button("Preview Again") { appState.preview() }
+                    .disabled(!appState.canPreview)
+                    .padding(.leading, 24)
+            }
+            .fixedSize(horizontal: false, vertical: true)
+        }
     }
 }
 

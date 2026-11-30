@@ -27,8 +27,9 @@ struct Tenant: Identifiable, Codable, Hashable, Sendable {
     /// tenants without Jamf Platform API access. Empty or nil = the gateway.
     var serverURL: String?
     /// For direct connections: a Jamf Pro username instead of an API client.
-    /// Non-empty = user/password auth; the password sits in the same Keychain
-    /// slot as the client secret.
+    /// nil = API client; any string, an empty one included (chosen but not
+    /// typed yet), = username and password. The password sits in the same
+    /// Keychain slot as the client secret.
     var username: String?
     /// A protected tenant can never be wiped. Recommended for the source tenant.
     var isProtected = false
@@ -39,10 +40,28 @@ struct Tenant: Identifiable, Codable, Hashable, Sendable {
     }
 }
 
+extension Tenant {
+    /// Decodes tenants.json with the synthesized keys. Saved files from
+    /// before 1.3.0 used an empty username for API client, so an empty one
+    /// is read as nil: no saved tenant changes how it signs in.
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        id = try container.decode(UUID.self, forKey: .id)
+        name = try container.decode(String.self, forKey: .name)
+        region = try container.decode(JamfRegion.self, forKey: .region)
+        environmentId = try container.decode(String.self, forKey: .environmentId)
+        clientId = try container.decode(String.self, forKey: .clientId)
+        serverURL = try container.decodeIfPresent(String.self, forKey: .serverURL)
+        let username = try container.decodeIfPresent(String.self, forKey: .username)
+        self.username = (username ?? "").isEmpty ? nil : username
+        isProtected = try container.decode(Bool.self, forKey: .isProtected)
+    }
+}
+
 /// How JTKit's shared connections list and editor see a tenant. A gateway
 /// tenant is a Jamf Platform API connection; a tenant with a server URL is a
-/// Jamf Pro connection, signing in with an API client or, when it has a
-/// username, with username and password.
+/// Jamf Pro connection, signing in with an API client or, when its username
+/// isn't nil (an empty one included), with username and password.
 extension Tenant: ConnectionRecord {
 
     init(connection: Connection) {
@@ -55,7 +74,7 @@ extension Tenant: ConnectionRecord {
             Connection(id: id,
                        name: name,
                        service: usesGateway ? .jamfPlatform : .jamfPro,
-                       signIn: !usesGateway && !(username ?? "").isEmpty ? .usernamePassword : .apiClient,
+                       signIn: !usesGateway && username != nil ? .usernamePassword : .apiClient,
                        serverURL: serverURL ?? "",
                        region: region,
                        environmentID: environmentId,
@@ -75,9 +94,11 @@ extension Tenant: ConnectionRecord {
                 // Jamf Pro tenant starts at "https://"
                 let url = newValue.serverURL.isEmpty ? "https://" : newValue.serverURL
                 if serverURL != url { serverURL = url }
+                // nil = API client; an empty username is username and
+                // password with the name not typed yet
                 if newValue.signIn == .usernamePassword {
-                    if (username ?? "") != newValue.username { username = newValue.username }
-                } else if !(username ?? "").isEmpty {
+                    if username != newValue.username { username = newValue.username }
+                } else if username != nil {
                     username = nil
                 }
             default:

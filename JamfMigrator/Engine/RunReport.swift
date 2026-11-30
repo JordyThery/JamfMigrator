@@ -31,6 +31,21 @@ struct RunReport: Codable, Sendable {
     var wasStopped = false
     /// How many checked rows the run was asked to carry out.
     var checkedCount = 0
+    /// Files the run couldn't write, in words: the run journal (so Resume
+    /// Run may not know what was done) and payload exports. Added in 1.3.0;
+    /// a report without it decodes as having none.
+    var fileProblems: [String] = []
+
+    /// The journal's save error, as the run sheet and the report say it.
+    static func journalProblem(_ reason: String) -> String {
+        "The run journal couldn’t be saved: \(reason) Resume Run may stop and ask for a new Preview."
+    }
+
+    /// Payload export files (Settings › Export; an object's source and
+    /// written payloads are two files) that couldn't be written.
+    static func exportProblem(count: Int, folder: String) -> String {
+        "\(Plural.count(count, "export file")) couldn’t be written to \(folder). The activity log has the reasons."
+    }
 
     /// The checked rows that are done (created, updated, unchanged or
     /// deleted), also those an earlier, stopped run of this plan finished.
@@ -77,6 +92,23 @@ struct RunReport: Codable, Sendable {
 
     var entriesWithWarnings: [RunReportEntry] {
         entries.filter { !$0.warnings.isEmpty }
+    }
+}
+
+extension RunReport {
+    private enum CodingKeys: String, CodingKey {
+        case entries, stopReason, wasStopped, checkedCount, fileProblems
+    }
+
+    /// Reads a report of any version: fields a version didn't have yet
+    /// (`fileProblems` before 1.3.0) take their defaults.
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        entries = try container.decodeIfPresent([RunReportEntry].self, forKey: .entries) ?? []
+        stopReason = try container.decodeIfPresent(String.self, forKey: .stopReason)
+        wasStopped = try container.decodeIfPresent(Bool.self, forKey: .wasStopped) ?? false
+        checkedCount = try container.decodeIfPresent(Int.self, forKey: .checkedCount) ?? 0
+        fileProblems = try container.decodeIfPresent([String].self, forKey: .fileProblems) ?? []
     }
 }
 
@@ -139,6 +171,9 @@ struct RunReportFile {
             lines.append("Stopped: \(reason) Objects after that point weren’t touched.")
         } else if wasStopped {
             lines.append("The run was stopped before the end (\(report.doneOfChecked) done); objects after that point weren’t touched. Resume Run carries on where it left off.")
+        }
+        for problem in report.fileProblems {
+            lines.append("Note: \(problem)")
         }
 
         let created = report.entries.filter { if case .created = $0.status { true } else { false } }

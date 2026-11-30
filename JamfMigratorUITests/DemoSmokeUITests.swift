@@ -67,6 +67,10 @@ final class DemoSmokeUITests: JTKitUITestCase {
         tap(continueButton(in: wizard), timeout: 30)
         // 3 Preview
         tap(wizard.buttons["Preview"], timeout: 10)
+        // each count is one item for VoiceOver: "12 Create"
+        let createCount = wizard.descendants(matching: .any)
+            .matching(NSPredicate(format: "label MATCHES %@", "^[0-9]+ Create$")).firstMatch
+        XCTAssertTrue(createCount.waitForExistence(timeout: 180), "The Preview step's counts aren't read as one item each")
         tap(continueButton(in: wizard), timeout: 180)
         // 4 Run
         tap(wizard.buttons["Run"], timeout: 10)
@@ -109,7 +113,7 @@ final class DemoSmokeUITests: JTKitUITestCase {
         previewCategoriesOnly()
         openCategories()
         tap(app.toolbars.menuButtons["Select"].firstMatch, timeout: 10)
-        tap(app.menuItems["Uncheck All"].firstMatch, timeout: 5)
+        tap(app.menuItems["Uncheck All Categories"].firstMatch, timeout: 5)
         let runButton = toolbarButton("Run")
         XCTAssertTrue(runButton.waitForExistence(timeout: 5))
         XCTAssertFalse(runButton.isEnabled, "Run is on with nothing checked")
@@ -223,7 +227,8 @@ final class DemoSmokeUITests: JTKitUITestCase {
     /// and that the destination isn't empty.
     func test13PreflightSummary() {
         previewCategoriesOnly()
-        XCTAssertTrue(anyContaining(" → ").waitForExistence(timeout: 10), "No versions in the sidebar")
+        // VoiceOver reads the sidebar's "11.33 → 11.34" as "Jamf Pro 11.33 to 11.34"
+        XCTAssertTrue(anyContaining("Jamf Pro ").waitForExistence(timeout: 10), "No versions in the sidebar")
         XCTAssertTrue(anyContaining("The destination isn’t empty.").exists, "The sidebar doesn't say the destination isn't empty")
     }
 
@@ -273,7 +278,11 @@ final class DemoSmokeUITests: JTKitUITestCase {
     /// and the typed name all pass; then it wipes the checked objects.
     func test16WipeGates() {
         app.typeKey("d", modifierFlags: .command)
-        tap(app.links["Uncheck All"].firstMatch, timeout: 20)
+        // the sidebar's type links are at least 20 pt high to click
+        let uncheckAll = app.links["Uncheck All"].firstMatch
+        XCTAssertTrue(uncheckAll.waitForExistence(timeout: 20))
+        XCTAssertGreaterThanOrEqual(uncheckAll.frame.height, 20, "Uncheck All is smaller than 20 pt")
+        tap(uncheckAll, timeout: 20)
         let categories = app.checkBoxes["Categories"].firstMatch
         scrollIntoView(categories)
         tap(categories, timeout: 10)

@@ -7,6 +7,7 @@
 //  stopped run resumes where it stopped.
 //
 
+import JTKit
 import SwiftUI
 
 struct CloneWizard: View {
@@ -27,7 +28,15 @@ struct CloneWizard: View {
 
     @Environment(AppState.self) private var appState
     @Environment(\.dismiss) private var dismiss
-    @State private var step: Step = .connect
+    /// Set by Done, so the step reset as the wizard closes isn't announced.
+    @State private var isClosing = false
+
+    /// Kept in AppState, so the wizard reopens on the step it was closed on
+    /// while its plan is loaded.
+    private var step: Step {
+        get { appState.cloneStep }
+        nonmutating set { appState.cloneStep = newValue }
+    }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -50,7 +59,12 @@ struct CloneWizard: View {
                 case .prepare: PrepareStep(next: advance)
                 case .preview: PreviewStep(next: advance)
                 case .run: RunStep(next: advance, backToPreview: { step = .preview })
-                case .verify: VerifyStep(done: { dismiss() })
+                case .verify: VerifyStep(done: {
+                    // the clone is done: next time starts at Connect
+                    isClosing = true
+                    appState.cloneStep = .connect
+                    dismiss()
+                })
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -61,6 +75,14 @@ struct CloneWizard: View {
                 canLeave: canLeave))
         }
         .frame(minWidth: 620, minHeight: 480)
+        // the content changes in place: VoiceOver hears which step it is
+        .onChange(of: appState.cloneStep) { _, step in
+            if !isClosing { AppState.announce(Self.stepAnnouncement(step)) }
+        }
+    }
+
+    static func stepAnnouncement(_ step: Step) -> String {
+        "Step \(step.rawValue + 1) of \(Step.allCases.count): \(step.title)"
     }
 
     private func advance() {
@@ -89,16 +111,47 @@ struct WizardProblem: View {
     var body: some View {
         if let problem = appState.lastError {
             HStack(alignment: .firstTextBaseline) {
-                StatusLabel(problem, systemImage: "exclamationmark.triangle.fill", color: .red)
-                    .font(.callout)
-                    .textSelection(.enabled)
+                Label {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(problem.title).fontWeight(.semibold)
+                        Text(problem.message).textSelection(.enabled)
+                    }
+                } icon: {
+                    Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.red)
+                }
+                .font(.callout)
                 Spacer()
-                Button("OK") { appState.lastError = nil }
+                if let action = problem.action {
+                    ProblemActionButton(action: action)
+                }
+                Button(problem.action == nil ? "OK" : "Dismiss") { appState.lastError = nil }
                     .help("Hides this message.")
             }
             .padding(.horizontal)
             .padding(.vertical, 8)
             .background(.bar)
+            .onAppear { AppState.announce("\(problem.title). \(problem.message)", urgent: true) }
+            .onChange(of: problem) { _, problem in
+                AppState.announce("\(problem.title). \(problem.message)", urgent: true)
+            }
+        }
+    }
+}
+
+/// A problem's next step, in the main window's alert and the wizards' banner.
+struct ProblemActionButton: View {
+    @Environment(AppState.self) private var appState
+    let action: AppProblem.Action
+
+    var body: some View {
+        switch action {
+        case .previewAgain:
+            Button(action.title) {
+                appState.lastError = nil
+                appState.preview()
+            }
+        case .openSettings(let tab):
+            SettingsTabLink(tab) { Text(action.title) }
         }
     }
 }
@@ -171,7 +224,8 @@ private struct ConnectStep: View {
     let next: () -> Void
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        ScrollView {
+          VStack(alignment: .leading, spacing: 12) {
             if appState.isPlanning {
                 ProgressView("Checking both tenants…")
             } else if let preflight = appState.preflight {
@@ -231,7 +285,12 @@ private struct ConnectStep: View {
                 Text("Checks that both tenants answer, and the permissions on both tenants.")
                     .foregroundStyle(.secondary)
             }
-            Spacer()
+          }
+          .frame(maxWidth: .infinity, alignment: .leading)
+          .padding()
+        }
+        // the buttons stay in reach, however long the report
+        .safeAreaInset(edge: .bottom) {
             WizardFooter {
                 if appState.preflight == nil || appState.isPlanning {
                     Button("Test Connections") { runPreflight() }
@@ -246,8 +305,8 @@ private struct ConnectStep: View {
                         .disabled(!(appState.preflight?.isReady ?? false))
                 }
             }
+            .padding()
         }
-        .padding()
         .onAppear { if appState.preflight == nil { runPreflight() } }
     }
 
@@ -379,28 +438,18 @@ private struct PreviewStep: View {
     let next: () -> Void
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        Group {
             if appState.isPlanning {
                 PlanningProgressView()
-            } else if let plan = appState.plan {
-                let counts = plan.counts
-                Grid(alignment: .leading, horizontalSpacing: 20, verticalSpacing: 6) {
-                    GridRow { Text("Create").fontWeight(.semibold); Text("\(counts.create)") }
-                    GridRow { Text("Update").fontWeight(.semibold); Text("\(counts.update)") }
-                    if counts.replace > 0 {
-                        GridRow { Text("Replace").fontWeight(.semibold); Text("\(counts.replace)") }
-                    }
-                    GridRow { Text("Unchanged").fontWeight(.semibold); Text("\(counts.unchanged)") }
-                    GridRow { Text("Blocked").fontWeight(.semibold); Text("\(counts.blocked)") }
-                }
-                Text("Close the wizard to review every object and its diff in the main window; the plan stays loaded.")
-                    .font(.callout)
-                    .foregroundStyle(.secondary)
             } else {
-                Text("The dry run reads both tenants and changes nothing.")
-                    .foregroundStyle(.secondary)
+                ScrollView {
+                    content
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding()
+                }
             }
-            Spacer()
+        }
+        .safeAreaInset(edge: .bottom) {
             WizardFooter {
                 if appState.plan == nil || appState.isPlanning {
                     Button("Preview") { appState.preview() }
@@ -410,11 +459,57 @@ private struct PreviewStep: View {
                     Button("Preview Again") { appState.preview() }
                     Button("Continue") { next() }
                         .buttonStyle(.borderedProminent)
-                        .disabled(!appState.canRun && appState.plan?.changeCount != 0)
+                        .disabled(!CloneWizard.canContinue(plan: appState.plan, canRun: appState.canRun))
                 }
             }
+            .padding()
         }
-        .padding()
+    }
+
+    @ViewBuilder private var content: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            if let plan = appState.plan {
+                let counts = plan.counts
+                Grid(alignment: .leading, horizontalSpacing: 20, verticalSpacing: 6) {
+                    countRow("Create", counts.create)
+                    countRow("Update", counts.update)
+                    if counts.replace > 0 {
+                        countRow("Replace", counts.replace)
+                    }
+                    countRow("Unchanged", counts.unchanged)
+                    countRow("Blocked", counts.blocked)
+                }
+                ReadFailureBanner(plan: plan)
+                Text("Close the wizard to review every object and its diff in the main window; the plan stays loaded.")
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+            } else {
+                Text("The dry run reads both tenants and changes nothing.")
+                    .foregroundStyle(.secondary)
+            }
+        }
+    }
+
+    /// One count, read by VoiceOver as one item: "12 Create".
+    private func countRow(_ label: String, _ value: Int) -> some View {
+        GridRow {
+            Text(label).fontWeight(.semibold)
+            Text("\(value)").monospacedDigit()
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("\(value) \(label)")
+    }
+}
+
+extension CloneWizard {
+    /// Preview's Continue goes on to Run: a plan Run can carry out, or one
+    /// with nothing to change that Preview read completely. A plan whose
+    /// types couldn't be read and that has nothing to run stays at Preview,
+    /// never reading as "nothing to do".
+    static func canContinue(plan: MigrationPlan?, canRun: Bool) -> Bool {
+        guard let plan else { return false }
+        if canRun { return true }
+        return plan.changeCount == 0 && !plan.hasReadFailures
     }
 }
 
@@ -425,32 +520,65 @@ private struct RunStep: View {
     let next: () -> Void
     /// After a run stopped because something changed since Preview.
     let backToPreview: () -> Void
-    @State private var started = false
     /// Run and Resume Run confirm with the tenant's name and the counts,
     /// exactly as the toolbar's Run does.
     @State private var showRunConfirmation = false
 
     var body: some View {
+        ScrollView {
+            content
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding()
+        }
+        .safeAreaInset(edge: .bottom) {
+            footer.padding()
+        }
+        .confirmationDialog(appState.runConfirmationTitle, isPresented: $showRunConfirmation) {
+            Button(appState.runConfirmationButton, role: appState.mode == .delete ? .destructive : nil) {
+                // the outcome shows here; a run that didn't start says why
+                appState.run()
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text(appState.runConfirmationMessage)
+        }
+    }
+
+    @ViewBuilder private var content: some View {
         VStack(alignment: .leading, spacing: 12) {
             if appState.isRunning {
                 RunProgress()
                 Text("\(Plural.count(appState.runEvents.count, "object")) processed")
                     .font(.callout)
                     .foregroundStyle(.secondary)
-            } else if let report = appState.report, let reason = report.stopReason {
-                Label(reason, systemImage: "exclamationmark.octagon.fill")
-                    .symbolRenderingMode(.multicolor)
-            } else if let report = appState.report, report.wasStopped {
-                Label("Run stopped: \(report.doneOfChecked) done. Resume Run carries on where it left off.",
-                      systemImage: "pause.circle.fill")
-                    .statusColor(.orange)
             } else if let report = appState.report {
-                let failures = report.retryableFailures
-                Label(failures.isEmpty
-                      ? "Run finished: \(Plural.count(report.entries.count, "object")) processed."
-                      : "Run finished with \(Plural.count(failures.count, "object")) not migrated. Resume Run retries them.",
-                      systemImage: failures.isEmpty ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
-                    .statusColor(failures.isEmpty ? .green : .orange)
+                RunOutcomeLine(report: report, mode: appState.mode)
+                RunFileProblems(report: report)
+                if !report.failures.isEmpty {
+                    // which objects, and Jamf's reason: whether Resume can help
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text(NotDoneRow.heading(appState.mode))
+                            .font(.headline)
+                            .accessibilityAddTraits(.isHeader)
+                        if let note = NotDoneRow.blockedNote(report) {
+                            Text(note)
+                                .font(.callout)
+                                .foregroundStyle(.secondary)
+                        }
+                        ForEach(report.failures) { entry in
+                            NotDoneRow(entry: entry)
+                            Divider()
+                        }
+                    }
+                }
+                if let url = appState.reportFileURL {
+                    Button("Show Report in Finder") {
+                        NSWorkspace.shared.activateFileViewerSelecting([url])
+                    }
+                    .help("The report of this run is saved in \(appState.runReportsLocation).")
+                }
+            } else if let plan = appState.plan, plan.hasReadFailures, appState.effectiveChangeCount == 0 {
+                ReadFailureBanner(plan: plan)
             } else if appState.plan?.changeCount == 0 {
                 Label("Nothing to do — every object is already on the destination.", systemImage: "checkmark.circle.fill")
                     .statusColor(.green)
@@ -463,48 +591,38 @@ private struct RunStep: View {
                     .font(.callout)
                     .foregroundStyle(.secondary)
             }
-            Spacer()
-            WizardFooter {
-                if appState.isRunning {
-                    StopButton()
-                } else if appState.report?.stopReason != nil || appState.planIsStale {
-                    // the run stopped before writing something that changed:
-                    // the next step is a new Preview
-                    Button("Preview Again") {
-                        backToPreview()
-                        appState.preview()
-                    }
-                    .buttonStyle(.borderedProminent)
-                    .disabled(!appState.canPreview)
-                } else if appState.report?.wasStopped == true {
-                    // stopped before the end: carrying on comes first
-                    Button("Continue to Verify") { next() }
-                    Button("Resume Run") { showRunConfirmation = true }
-                        .buttonStyle(.borderedProminent)
-                        .disabled(!appState.canRun)
-                } else if started || appState.plan?.changeCount == 0 {
-                    if appState.canResume {
-                        Button("Resume Run") { showRunConfirmation = true }
-                            .disabled(!appState.canRun)
-                    }
-                    Button("Continue to Verify") { next() }
-                        .buttonStyle(.borderedProminent)
-                } else {
-                    Button("Run") { showRunConfirmation = true }
-                        .buttonStyle(.borderedProminent)
-                        .disabled(!appState.canRun)
-                }
-            }
         }
-        .padding()
-        .confirmationDialog(appState.runConfirmationTitle, isPresented: $showRunConfirmation) {
-            Button(appState.runConfirmationButton, role: appState.mode == .delete ? .destructive : nil) {
-                // only a run that started moves the step on; the reason shows below
-                started = appState.run()
+    }
+
+    private var footer: some View {
+        WizardFooter {
+            if appState.isRunning {
+                StopButton()
+            } else if appState.report?.stopReason != nil || appState.planIsStale {
+                // the run stopped before writing something that changed:
+                // the next step is a new Preview
+                Button("Preview Again") {
+                    backToPreview()
+                    appState.preview()
+                }
+                .buttonStyle(.borderedProminent)
+                .disabled(!appState.canPreview)
+            } else if appState.canResume {
+                // stopped before the end, or objects failed: carrying on comes first
+                Button("Continue to Verify") { next() }
+                Button("Resume Run") { showRunConfirmation = true }
+                    .buttonStyle(.borderedProminent)
+                    .disabled(!appState.canRun)
+            } else if appState.report != nil || appState.plan?.changeCount == 0 {
+                // a run of this plan ended (also before the wizard was
+                // reopened), or there was nothing to run
+                Button("Continue to Verify") { next() }
+                    .buttonStyle(.borderedProminent)
+            } else {
+                Button("Run") { showRunConfirmation = true }
+                    .buttonStyle(.borderedProminent)
+                    .disabled(!appState.canRun)
             }
-            Button("Cancel", role: .cancel) {}
-        } message: {
-            Text(appState.runConfirmationMessage)
         }
     }
 }
@@ -518,16 +636,26 @@ private struct VerifyStep: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             if appState.isVerifying {
-                ProgressView("Verifying… \(appState.planningStatus)")
+                // counted per type, like Preview
+                ProgressView(value: Double(appState.planningStep), total: Double(max(appState.planningTotal, 1))) {
+                    Text("Verifying the clone")
+                } currentValueLabel: {
+                    Text(appState.planningStep == 0 ? "\(appState.planningStatus)…"
+                         : "\(appState.planningStatus) — type \(appState.planningStep) of \(appState.planningTotal)")
+                        .monospacedDigit()
+                }
             } else if let report = appState.verifyReport {
-                Label(report.isClean
-                      ? "Verified: a second run would write nothing."
-                      : report.notCheckedCount > 0
-                        ? "\(Plural.count(report.notCheckedCount, "type")) couldn’t be checked\(report.discrepancyCount > 0 ? "; \(Plural.count(report.discrepancyCount, "object")) \(report.discrepancyCount == 1 ? "differs or is" : "differ or are") missing" : "")."
-                        : "\(Plural.count(report.discrepancyCount, "object")) \(report.discrepancyCount == 1 ? "differs or is" : "differ or are") missing.",
+                Label(report.summaryLine,
                       systemImage: report.isClean ? "checkmark.seal.fill" : "exclamationmark.triangle.fill")
                     .statusColor(report.isClean ? .green : .orange)
                     .font(.headline)
+                if !report.isClean {
+                    Text(report.discrepancyCount > 0
+                         ? "To copy what differs, Preview again and run: go Back to Preview, or use Preview in the main window. Verify Again checks everything once more."
+                         : "Verify Again checks everything once more.")
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                }
                 List(report.types, id: \.typeKey) { result in
                     VStack(alignment: .leading, spacing: 2) {
                         HStack {
@@ -566,6 +694,10 @@ private struct VerifyStep: View {
                         .buttonStyle(.borderedProminent)
                         .disabled(appState.isVerifying)
                 } else {
+                    if appState.verifyReport?.isClean == false {
+                        Button("Verify Again") { appState.verify() }
+                            .disabled(appState.isVerifying)
+                    }
                     Button("Done") { done() }
                         .buttonStyle(.borderedProminent)
                 }
@@ -579,17 +711,11 @@ private struct VerifyStep: View {
         panel.allowedContentTypes = [.plainText]
         panel.nameFieldStringValue = "clone-verify-\(appState.destTenant?.name ?? "report").txt"
         guard panel.runModal() == .OK, let url = panel.url else { return }
-        var lines = ["Clone verification — \(Date().formatted())", ""]
-        for result in report.types {
-            lines.append("\(result.typeKey): \(result.sourceCount) source / \(result.destCount.map(String.init) ?? "?") destination")
-            if let reason = result.notChecked { lines.append("  Not checked: \(reason)") }
-            lines.append(contentsOf: result.discrepancies.map { "  Differs: \($0)" })
-            lines.append(contentsOf: result.blocked.map { "  Blocked: \($0)" })
-        }
         do {
-            try lines.joined(separator: "\n").write(to: url, atomically: true, encoding: .utf8)
+            try report.exportText(date: Date()).write(to: url, atomically: true, encoding: .utf8)
         } catch {
-            appState.lastError = "The verification report couldn’t be saved: \(error.localizedDescription)"
+            appState.lastError = .notSaved(title: "The Verification Report", what: "The verification report",
+                                           error.localizedDescription)
         }
     }
 }

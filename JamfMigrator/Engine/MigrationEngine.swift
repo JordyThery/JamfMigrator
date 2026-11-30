@@ -42,6 +42,13 @@ actor MigrationEngine {
         AppActivity.record(stopReason ?? "", category: "Migration", level: .warning)
     }
 
+    /// Payload exports (Settings › Export) that couldn't be written this run.
+    private var exportFailures = 0
+
+    private func exported(_ written: Bool?) {
+        if written == false { exportFailures += 1 }
+    }
+
     /// Destination patch source ids by name, loaded on the first patch title create.
     private var patchSourceIds = [String: String]()
 
@@ -107,6 +114,7 @@ actor MigrationEngine {
     func run(_ plan: MigrationPlan, including: [String: Set<String>]) async -> RunReport {
         var report = RunReport()
         stopReason = nil
+        exportFailures = 0
         // a journal of another plan never makes this run skip a write
         await journal.begin(planId: plan.id)
         // the names Preview treated as "will exist" when it compared each object:
@@ -139,6 +147,9 @@ actor MigrationEngine {
         report.checkedCount = ticked.values.reduce(0) { $0 + $1.count }
         // Stop during the last object's write: the run did finish
         report.wasStopped = isCancelled && report.leftOut(ticked)
+        if exportFailures > 0, let export {
+            report.fileProblems.append(RunReport.exportProblem(count: exportFailures, folder: export.root.lastPathComponent))
+        }
         return report
     }
 
@@ -316,11 +327,11 @@ actor MigrationEngine {
             let outcome: TransformOutcome
             switch payload {
             case .xml(let xml):
-                export?.writeRaw(type: type, ref: ref, payload: Data(xml.utf8), isXML: true, hiding: hidden)
+                exported(export?.writeRaw(type: type, ref: ref, payload: Data(xml.utf8), isXML: true, hiding: hidden))
                 outcome = ClassicTransformer.transform(type: type, xml: xml, context: context)
             case .json(let json):
                 if let raw = try? JSONSerialization.data(withJSONObject: json, options: [.prettyPrinted, .sortedKeys]) {
-                    export?.writeRaw(type: type, ref: ref, payload: raw, isXML: false, hiding: hidden)
+                    exported(export?.writeRaw(type: type, ref: ref, payload: raw, isXML: false, hiding: hidden))
                 }
                 outcome = ProTransformer.transform(type: type, json: json, context: context)
             }
@@ -329,7 +340,7 @@ actor MigrationEngine {
             case .blocked(let reason):
                 return (.blocked(reason: reason), [])
             case .write(let object):
-                export?.writeTrimmed(type: type, ref: ref, payload: object.body, isXML: type.api.isClassic, hiding: hidden)
+                exported(export?.writeTrimmed(type: type, ref: ref, payload: object.body, isXML: type.api.isClassic, hiding: hidden))
                 var warnings = object.warnings
 
                 // benchmarks have no update endpoint: delete, then recreate.

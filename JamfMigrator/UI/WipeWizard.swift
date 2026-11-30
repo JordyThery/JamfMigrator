@@ -90,6 +90,7 @@ struct WipeWizard: View {
                     Text("Close the wizard to review the full list in the main window; uncheck anything to keep it.")
                         .font(.callout)
                         .foregroundStyle(.secondary)
+                    ReadFailureBanner(plan: plan)
                 } else {
                     Button("Preview What Will Be Deleted") { appState.preview() }
                 }
@@ -97,7 +98,13 @@ struct WipeWizard: View {
 
             Section("2 — Backup") {
                 if appState.isBackingUp {
-                    ProgressView("Backing up… \(appState.planningStatus)")
+                    // counted per type, like Preview
+                    ProgressView(value: Double(appState.planningStep),
+                                 total: Double(max(appState.planningTotal, 1))) {
+                        Text(appState.planningStep == 0 ? "Backing up…"
+                             : "Backing up… \(appState.planningStatus) — type \(appState.planningStep) of \(appState.planningTotal)")
+                            .monospacedDigit()
+                    }
                 } else if let result = appState.backupResult {
                     if result.isComplete, let plan = appState.plan, !result.covers(plan) {
                         Label("This backup is for an earlier Preview.", systemImage: "exclamationmark.triangle.fill")
@@ -183,18 +190,18 @@ struct WipeWizard: View {
                     } else {
                         Label(leftovers.isEmpty
                               ? "Wipe finished: \(Plural.count(report.deletedCount, "object")) deleted."
-                              : "Wipe finished, but \(Plural.count(leftovers.count, "object")) couldn’t be deleted.",
+                              : "Wipe finished with \(Plural.count(leftovers.count, "object")) not deleted. Resume Run retries them.",
                               systemImage: leftovers.isEmpty ? "checkmark.seal.fill" : "exclamationmark.triangle.fill")
                             .statusColor(leftovers.isEmpty ? .green : .orange)
                     }
                 }
                 .font(.headline)
+                RunFileProblems(report: report)
                 if !leftovers.isEmpty {
-                    List(leftovers) { entry in
-                        VStack(alignment: .leading) {
-                            Text(entry.objectName)
-                            if case .failed(let reason) = entry.status {
-                                Text(reason).font(.caption).foregroundStyle(.secondary)
+                    List {
+                        Section(NotDoneRow.heading(.delete)) {
+                            ForEach(leftovers) { entry in
+                                NotDoneRow(entry: entry)
                             }
                         }
                     }

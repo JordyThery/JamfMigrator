@@ -340,7 +340,7 @@ final class RegressionTests {
         #expect(throws: SecretStoreError.self) { try app.serviceSecret("ldap") }
         app.preview()
         #expect(!app.isPlanning)
-        #expect(app.lastError?.contains("Keychain couldn’t be read") == true, "\(app.lastError ?? "")")
+        #expect(app.lastError?.message.contains("Keychain couldn’t be read") == true, "\(app.lastError?.message ?? "")")
     }
 
     // MARK: #11 (JTKit 1.1.0): server addresses
