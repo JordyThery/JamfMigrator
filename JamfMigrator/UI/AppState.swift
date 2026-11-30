@@ -123,8 +123,10 @@ final class AppState {
     /// A tenant and the fields that decide where and how it connects.
     static func connectionKey(_ tenant: Tenant?) -> String {
         guard let tenant else { return "" }
+        // nil (API client) and "" (username and password, not typed yet)
+        // sign in differently, so they make different keys
         return [tenant.id.uuidString, tenant.region.rawValue, tenant.environmentId, tenant.clientId,
-                tenant.serverURL ?? "", tenant.username ?? ""].joined(separator: "|")
+                tenant.serverURL ?? "", tenant.username.map { "user:" + $0 } ?? ""].joined(separator: "|")
     }
 
     /// Demo mode was turned on or off, or another demo tenant chosen: the
