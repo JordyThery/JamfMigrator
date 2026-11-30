@@ -16,3 +16,4 @@ build/
 # Local release artifacts
 Jamf Migrator.app/
 JamfMigrator-*.zip
+hig-review/
