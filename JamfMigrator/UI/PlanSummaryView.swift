@@ -146,6 +146,8 @@ struct PlanSummaryView: View {
                     .contentShape(.rect)
                 }
                 .buttonStyle(.plain)
+                // one spoken line, with commas instead of "·"
+                .accessibilityLabel(Self.spokenRow(type.displayName, rowSummary(plan.entries(for: type.key), mode: plan.mode)))
                 .accessibilityHint("Shows this type’s objects.")
                 Divider()
             }
@@ -153,6 +155,10 @@ struct PlanSummaryView: View {
     }
 
     // MARK: Helpers
+
+    static func spokenRow(_ type: String, _ summary: String) -> String {
+        "\(type): \(summary.replacingOccurrences(of: " · ", with: ", "))"
+    }
 
     private func rowSummary(_ entries: [ObjectPlan], mode: RunMode) -> String {
         var create = 0, update = 0, unchanged = 0, blocked = 0, delete = 0, keep = 0

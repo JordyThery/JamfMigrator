@@ -221,18 +221,105 @@ final class AppState {
     }
 
     func setIncluded(_ included: Bool, _ entry: ObjectPlan) {
-        guard entry.change.isRunnable else { return }
+        guard entry.change.isRunnable, isIncluded(entry) != included else { return }
+        let before = includedObjectIds
         if included {
             includedObjectIds[entry.typeKey, default: []].insert(entry.objectId)
         } else {
             includedObjectIds[entry.typeKey]?.remove(entry.objectId)
         }
+        registerChecksUndo(restoring: before,
+                           name: "\(included ? "Check" : "Uncheck") “\(entry.name.isEmpty ? "(unnamed)" : entry.name)”")
     }
 
     /// Check All / Uncheck All for one type.
     func setAllIncluded(_ included: Bool, typeKey: String) {
         let runnable = plan?.entries(for: typeKey).filter(\.change.isRunnable).map(\.objectId) ?? []
+        let before = includedObjectIds
         includedObjectIds[typeKey] = included ? Set(runnable) : []
+        guard includedObjectIds != before else { return }
+        let type = ObjectRegistry.type(typeKey)?.displayName ?? typeKey
+        registerChecksUndo(restoring: before, name: "\(included ? "Check" : "Uncheck") All \(type)")
+    }
+
+    /// The object list's type, when one is showing (not the Summary): what
+    /// Migration › Check All in This Type acts on.
+    var listedTypeKey: String? {
+        guard let plan, let key = selectedTypeKey, key != Self.summaryKey, plan.typeKeys.contains(key) else { return nil }
+        return key
+    }
+
+    /// The sidebar's checkbox of one type, with undo.
+    func setTypeSelected(_ selected: Bool, typeKey: String) {
+        var keys = selectedTypeKeys
+        if selected { keys.insert(typeKey) } else { keys.remove(typeKey) }
+        let type = ObjectRegistry.type(typeKey)?.displayName ?? typeKey
+        setSelectedTypes(keys, name: "\(selected ? "Check" : "Uncheck") \(type)")
+    }
+
+    /// The sidebar's Check All and Uncheck All for the object types, with undo.
+    func setAllTypesSelected(_ selected: Bool) {
+        setSelectedTypes(selected ? Set(ObjectRegistry.types.map(\.key)) : [],
+                         name: selected ? "Check All Object Types" : "Uncheck All Object Types")
+    }
+
+    private func setSelectedTypes(_ keys: Set<String>, name: String) {
+        let before = selectedTypeKeys
+        guard keys != before else { return }
+        selectedTypeKeys = keys
+        registerTypesUndo(restoring: before, name: name)
+    }
+
+    // MARK: Undo for checks
+
+    /// The main window's undo manager (Edit › Undo, ⌘Z), set by ContentView.
+    /// Undo only ever covers the checks and the type selection made since
+    /// the current Preview: every new Preview (and every change of the
+    /// tenants or the mode) clears it, and an undo whose Preview is gone
+    /// does nothing, so it can never bring back checks from an earlier plan.
+    @ObservationIgnored weak var undoManager: UndoManager? {
+        didSet { if oldValue !== undoManager { oldValue?.removeAllActions(withTarget: self) } }
+    }
+
+    /// Clears undo for checks: a new Preview starts with every change checked.
+    private func clearChecksUndo() {
+        undoManager?.removeAllActions(withTarget: self)
+    }
+
+    private func registerChecksUndo(restoring snapshot: [String: Set<String>], name: String) {
+        guard let undoManager, let planId = plan?.id else { return }
+        undoManager.registerUndo(withTarget: self) { state in
+            MainActor.assumeIsolated {
+                // only on the plan the checks were made on
+                guard state.plan?.id == planId else { return }
+                let current = state.includedObjectIds
+                state.includedObjectIds = Self.restricted(snapshot, to: state.plan)
+                state.registerChecksUndo(restoring: current, name: name)
+            }
+        }
+        undoManager.setActionName(name)
+    }
+
+    private func registerTypesUndo(restoring snapshot: Set<String>, name: String) {
+        guard let undoManager else { return }
+        let planId = plan?.id
+        undoManager.registerUndo(withTarget: self) { state in
+            MainActor.assumeIsolated {
+                guard state.plan?.id == planId, !state.isRunning else { return }
+                let current = state.selectedTypeKeys
+                state.selectedTypeKeys = snapshot
+                state.registerTypesUndo(restoring: current, name: name)
+            }
+        }
+        undoManager.setActionName(name)
+    }
+
+    /// Checks put back by undo: only rows of `plan` that Run can carry out.
+    static func restricted(_ checks: [String: Set<String>], to plan: MigrationPlan?) -> [String: Set<String>] {
+        let runnable = plan?.runnableIds ?? [:]
+        var kept = [String: Set<String>]()
+        for (key, ids) in checks { kept[key] = ids.intersection(runnable[key] ?? []) }
+        return kept
     }
 
     /// What Preview read besides the tenants, to tell at Run whether it
@@ -259,7 +346,10 @@ final class AppState {
     }
 
     /// Sidebar and list selection.
-    var selectedTypeKey: String?
+    var selectedTypeKey: String? {
+        // the filter belongs to one type's list
+        didSet { if selectedTypeKey != oldValue { searchText = "" } }
+    }
     var selectedObjectID: ObjectPlan.ID?
     var searchText = ""
 
@@ -288,7 +378,9 @@ final class AppState {
     /// Where the last run's report was saved (Run Reports), or why it wasn't.
     var reportFileURL: URL?
     var reportSaveError: String?
-    var lastError: String?
+    /// Why something couldn't be done, with a title and the next step:
+    /// the main window's alert, and the wizards' banner.
+    var lastError: AppProblem?
     /// Set by the Migration › Run menu command; ContentView turns it into the
     /// same confirmation dialog the toolbar button shows.
     var runRequested = false
@@ -323,6 +415,8 @@ final class AppState {
         verifyReport = nil
         backupResult = nil
         includedObjectIds = [:]
+        clearChecksUndo()
+        cloneStep = .connect
         planInputs = nil
         planTenantKey = nil
         planIsStale = false
@@ -367,6 +461,12 @@ final class AppState {
 
         var isEmpty: Bool { self == MappingReadErrors() }
     }
+
+    /// Clone Tenant's step, kept while its plan is loaded, so closing the
+    /// wizard to review the plan and opening it again returns to the same
+    /// step. Back to Connect when the tenants or the mode change, and after
+    /// Done. (Wipe Tenant keeps nothing: its gates start again every time.)
+    var cloneStep: CloneWizard.Step = .connect
 
     var isBackingUp = false
     var backupResult: BackupResult?
@@ -588,8 +688,9 @@ final class AppState {
         do {
             return try serviceSecrets()
         } catch {
-            lastError = "Settings › Secrets couldn’t be read: \(error.localizedDescription)"
-            AppActivity.record(lastError ?? "", category: "Keychain", level: .error)
+            let problem = AppProblem.secretsUnreadable(error.localizedDescription)
+            lastError = problem
+            AppActivity.record(problem.message, category: "Keychain", level: .error)
             return nil
         }
     }
@@ -630,6 +731,7 @@ final class AppState {
         planInputs = PlanInputs(mappings: mappings, secretDigests: Self.digests(of: secrets))
         let tenantKey = tenantPairKey
         includedObjectIds = [:]
+        clearChecksUndo()
         planIsStale = false
         planningStep = 0
         planningTotal = ObjectRegistry.types.filter { typeKeys.contains($0.key) }.count
@@ -674,13 +776,54 @@ final class AppState {
     /// for the old connection, so it isn't shown.
     private func dropPreview() {
         isPlanning = false
-        lastError = "A tenant’s connection changed during Preview. Preview again."
+        lastError = .tenantChangedDuringPreview
     }
 
     /// A finished Preview: every actionable row starts checked.
     private func adopt(_ plan: MigrationPlan) {
+        clearChecksUndo()
         includedObjectIds = plan.runnableIds
         self.plan = plan
+        Self.announce(Self.previewAnnouncement(plan), urgent: plan.hasReadFailures)
+    }
+
+    // MARK: VoiceOver announcements
+
+    /// Tells VoiceOver that long work ended (Preview, Run, the connection
+    /// check, Backup, Verify), with the words the screen shows; problems at
+    /// high priority.
+    static func announce(_ text: String, urgent: Bool = false) {
+        var message = AttributedString(text)
+        if urgent { message.accessibilitySpeechAnnouncementPriority = .high }
+        AccessibilityNotification.Announcement(message).post()
+    }
+
+    static func previewAnnouncement(_ plan: MigrationPlan) -> String {
+        if let unread = plan.readFailureLine { return "Preview finished. \(unread)" }
+        let counts = plan.counts
+        if plan.mode == .delete {
+            return counts.delete == 0 ? "Preview finished: nothing to delete."
+                : "Preview finished: \(counts.delete) to delete, \(counts.keep) kept."
+        }
+        if plan.changeCount == 0 { return "Preview finished: nothing to do, the destination already matches." }
+        return "Preview finished: \(counts.create) to create, \(counts.update + counts.replace) to update, \(counts.blocked) blocked."
+    }
+
+    /// A finished run in a sentence: the status line of the run sheet and
+    /// the wizards, and what VoiceOver says.
+    static func runOutcome(_ report: RunReport, mode: RunMode) -> (text: String, isProblem: Bool) {
+        if let reason = report.stopReason { return (reason, true) }
+        if report.wasStopped {
+            return ("Run stopped: \(report.doneOfChecked) done. Resume Run carries on where it left off.", true)
+        }
+        let failures = report.retryableFailures
+        let notDone = mode == .delete ? "not deleted" : "not written"
+        if failures.isEmpty {
+            return (mode == .delete
+                    ? "Run finished: \(Plural.count(report.deletedCount, "object")) deleted."
+                    : "Run finished: \(Plural.count(report.entries.count, "object")) processed.", false)
+        }
+        return ("Run finished with \(Plural.count(failures.count, "object")) \(notDone). Resume Run retries them.", true)
     }
 
     // MARK: Run
@@ -702,7 +845,7 @@ final class AppState {
         let source = mode == .copy ? sourceTenant.map(tenantStore.client(for:)) : nil
         guard mode == .delete || source != nil else { return false }
         guard mode == .copy || !destTenant.isProtected else {
-            lastError = "\(destTenant.name) is protected and can’t be wiped or deleted from. Switch protection off in Settings › Connections first."
+            lastError = .protected(destTenant.name)
             return false
         }
         let dest = tenantStore.client(for: destTenant)
@@ -880,8 +1023,15 @@ final class AppState {
     private var runReportsFolder: URL?
 
     private func finishRun(report: RunReport, journal: JournalStore?, file: RunReportFile) async {
+        var report = report
+        // a journal that couldn't be saved: Resume Run may not know what was done
+        if let problem = await journal?.saveError {
+            report.fileProblems.append(RunReport.journalProblem(problem))
+        }
         self.report = report
         saveReport(report, file: file)
+        let outcome = Self.runOutcome(report, mode: file.mode)
+        Self.announce(outcome.text, urgent: outcome.isProblem || !report.fileProblems.isEmpty)
         self.isRunning = false
         self.isStopping = false
         self.activeMigration = nil
@@ -957,7 +1107,14 @@ final class AppState {
             self.isPlanning = false
             guard self.tenantPairKey == tenantKey else { return }
             self.preflight = report
+            Self.announce(Self.preflightAnnouncement(report), urgent: !report.isReady)
         }
+    }
+
+    static func preflightAnnouncement(_ report: PreflightReport) -> String {
+        if let unreachable = PreflightSummary.unreachableLine(report) { return "Connection check finished. \(unreachable)" }
+        if report.flaggedTypes.isEmpty { return "Connection check finished: both tenants have permission for every selected type." }
+        return "Connection check finished with warnings for \(Plural.count(report.flaggedTypes.count, "type"))."
     }
 
     // MARK: Mappings
@@ -1050,12 +1207,13 @@ final class AppState {
         let root = dataDirectory
             .appendingPathComponent("backups", isDirectory: true)
             .appendingPathComponent("\(destTenant.name)-\(formatter.string(from: Date()))", isDirectory: true)
-        let exporter = TenantExporter(client: tenantStore.client(for: destTenant)) { name in
-            Task { @MainActor [weak self] in self?.planningStatus = name }
-        }
-        activeExporter = exporter
         // the types Preview plans: never the gateway-only ones a direct tenant can't reach
         let typeKeys = previewTypeKeys
+        startProgress(of: typeKeys, status: "Starting")
+        let exporter = TenantExporter(client: tenantStore.client(for: destTenant)) { name in
+            Task { @MainActor [weak self] in self?.stepProgress(name) }
+        }
+        activeExporter = exporter
         let planId = plan?.id
         Task { [weak self] in
             var result = await exporter.backup(typeKeys: typeKeys, to: root)
@@ -1064,6 +1222,9 @@ final class AppState {
             self.backupResult = result
             self.isBackingUp = false
             self.activeExporter = nil
+            Self.announce(result.isComplete
+                          ? "Backup complete: \(Plural.count(result.totalObjects, "object"))."
+                          : "The backup didn’t complete.", urgent: !result.isComplete)
         }
     }
 
@@ -1081,8 +1242,9 @@ final class AppState {
         let typeKeys = afterRun ?? previewTypeKeys
         let excluding = afterRun == nil ? [:] : lastRunExcluded
         let mappings = mappings
+        startProgress(of: typeKeys, status: "Starting")
         let progress: @Sendable (String) -> Void = { [weak self] name in
-            Task { @MainActor [weak self] in self?.planningStatus = name }
+            Task { @MainActor [weak self] in self?.stepProgress(name) }
         }
         Task { [weak self] in
             let report = await Verifier.verify(source: source, dest: dest,
@@ -1093,8 +1255,21 @@ final class AppState {
             guard let self else { return }
             self.verifyReport = report
             self.isVerifying = false
+            Self.announce(report.summaryLine, urgent: !report.isClean)
         }
         return true
+    }
+
+    /// Verify and Backup count the types as Preview does: "type n of m".
+    private func startProgress(of typeKeys: Set<String>, status: String) {
+        planningStep = 0
+        planningTotal = ObjectRegistry.types.filter { typeKeys.contains($0.key) }.count
+        planningStatus = status
+    }
+
+    private func stepProgress(_ name: String) {
+        planningStatus = name
+        planningStep = min(planningStep + 1, planningTotal)
     }
 
     // MARK: Paths
@@ -1113,5 +1288,48 @@ final class AppState {
             .appendingPathComponent("exports", isDirectory: true)
             .appendingPathComponent(formatter.string(from: Date()), isDirectory: true)
         return ExportWriter(root: root)
+    }
+}
+
+/// A problem the app reports: a title that names it, the message, and the
+/// one action that helps, if any (an alert without one only has OK).
+struct AppProblem: Equatable, Sendable {
+    enum Action: Equatable, Sendable {
+        /// Preview again (the plan was dropped).
+        case previewAgain
+        /// Opens a Settings tab by name ("Connections", "Secrets").
+        case openSettings(tab: String)
+
+        var title: String {
+            switch self {
+            case .previewAgain: "Preview Again"
+            case .openSettings(let tab): "Open \(tab) Settings"
+            }
+        }
+    }
+
+    var title: String
+    var message: String
+    var action: Action?
+
+    static func secretsUnreadable(_ reason: String) -> AppProblem {
+        AppProblem(title: "Secrets Couldn’t Be Read",
+                   message: "Settings › Secrets couldn’t be read: \(reason)",
+                   action: .openSettings(tab: "Secrets"))
+    }
+
+    static let tenantChangedDuringPreview = AppProblem(
+        title: "Tenant Changed During Preview",
+        message: "A tenant’s connection changed during Preview, so its plan isn’t shown. Preview again.",
+        action: .previewAgain)
+
+    static func protected(_ tenant: String) -> AppProblem {
+        AppProblem(title: "\(tenant) Is Protected",
+                   message: "\(tenant) is protected and can’t be wiped or deleted from. Switch protection off in Settings › Connections first.",
+                   action: .openSettings(tab: SettingsTabName.connections))
+    }
+
+    static func notSaved(_ what: String, _ reason: String) -> AppProblem {
+        AppProblem(title: "\(what) Couldn’t Be Saved", message: "\(what) couldn’t be saved: \(reason)")
     }
 }

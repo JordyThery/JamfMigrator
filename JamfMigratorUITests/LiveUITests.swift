@@ -105,7 +105,7 @@ final class LiveUITests: JTKitUITestCase {
             let select = app.toolbars.menuButtons["Select"].firstMatch
             XCTAssertTrue(select.waitForExistence(timeout: 10), "No Select menu for \(type)")
             select.click()
-            tap(app.menuItems["Uncheck All"].firstMatch, timeout: 5)
+            tap(app.menuItems["Uncheck All \(type)"].firstMatch, timeout: 5)
             tap(search, timeout: 10)
             search.typeText(prefix)
             tap(app.checkBoxes["Include \(name)"].firstMatch, timeout: 20)
@@ -122,9 +122,10 @@ final class LiveUITests: JTKitUITestCase {
         tap(app.toolbars.buttons["Clone Tenant"].firstMatch, timeout: 10)
         wizard = app.sheets.firstMatch
         XCTAssertTrue(wizard.waitForExistence(timeout: 10))
-        tap(continueButton(in: wizard), timeout: 120)
-        tap(continueButton(in: wizard), timeout: 120)
-        tap(continueButton(in: wizard), timeout: 30)    // the plan stays loaded
+        // the wizard reopens on Preview, where it was closed: the plan stays loaded
+        XCTAssertTrue(wizard.buttons["Preview Again"].waitForExistence(timeout: 10),
+                      "Clone Tenant didn't reopen on its Preview step")
+        tap(continueButton(in: wizard), timeout: 30)
         tap(wizard.buttons["Run"], timeout: 10)
         let confirm = dialogButton("Copy 3 Changes")
         XCTAssertTrue(confirm.waitForExistence(timeout: 10), "Run doesn't offer exactly the three test objects")

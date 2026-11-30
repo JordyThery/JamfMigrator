@@ -62,6 +62,9 @@ struct RunJournal: Codable, Sendable {
 actor JournalStore {
     private(set) var journal: RunJournal
     private let fileURL: URL
+    /// The first reason the journal couldn't be saved during this run, for
+    /// the run sheet and the report; nil when every save worked.
+    private(set) var saveError: String?
 
     /// Opens the journal at `url`, resuming it if it exists and matches the
     /// requested mode and tenants; otherwise starts a fresh run.
@@ -119,6 +122,7 @@ actor JournalStore {
                                                     withIntermediateDirectories: true)
             try encoder.encode(journal).write(to: fileURL, options: .atomic)
         } catch {
+            if saveError == nil { saveError = error.localizedDescription }
             AppActivity.record("Couldn’t save the run journal \(fileURL.lastPathComponent): \(error.localizedDescription)",
                                category: "Journal", level: .warning)
         }

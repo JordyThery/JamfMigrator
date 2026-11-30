@@ -73,6 +73,23 @@ struct JamfMigratorApp: App {
 
                 Divider()
 
+                // the sidebar's Check All for the types, and the toolbar's
+                // Select menu for the objects of the type on screen
+                Button("Check All Object Types") { appState.setAllTypesSelected(true) }
+                    .disabled(appState.isRunning)
+                Button("Uncheck All Object Types") { appState.setAllTypesSelected(false) }
+                    .disabled(appState.isRunning)
+                Button("Check All in This Type") {
+                    if let key = appState.listedTypeKey { appState.setAllIncluded(true, typeKey: key) }
+                }
+                    .disabled(appState.listedTypeKey == nil)
+                Button("Uncheck All in This Type") {
+                    if let key = appState.listedTypeKey { appState.setAllIncluded(false, typeKey: key) }
+                }
+                    .disabled(appState.listedTypeKey == nil)
+
+                Divider()
+
                 // the toolbar's wizards, also in the menu bar; each is
                 // available in its own mode
                 Button("Clone Tenant…") {

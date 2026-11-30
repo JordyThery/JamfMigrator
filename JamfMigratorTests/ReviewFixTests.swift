@@ -340,7 +340,7 @@ final class ReviewFixTests {
         keychain.isLocked.withLock { $0 = true }
         #expect(app.run() == false, "Run says it started")
         #expect(!app.isRunning)
-        #expect(app.lastError?.contains("Keychain couldn’t be read") == true, "\(app.lastError ?? "")")
+        #expect(app.lastError?.message.contains("Keychain couldn’t be read") == true, "\(app.lastError?.message ?? "")")
         app.lastError = nil
         #expect(app.verify() == false, "Verify says it started")
         #expect(!app.isVerifying && app.lastError != nil)

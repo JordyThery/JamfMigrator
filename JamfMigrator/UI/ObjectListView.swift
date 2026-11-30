@@ -25,38 +25,80 @@ struct ObjectListView: View {
                                        description: Text("Select the tenants, then click Preview to see what would change."))
             } else if appState.selectedTypeKey == nil || appState.selectedTypeKey == AppState.summaryKey {
                 PlanSummaryView()
-            } else {
-                List(selection: $appState.selectedObjectID) {
-                    Section {
-                        ForEach(filteredEntries) { entry in
-                            ObjectRow(entry: entry)
-                                .tag(entry.id)
-                        }
-                    } header: {
-                        if let typeKey = appState.selectedTypeKey {
-                            TypeCounts(typeKey: typeKey, shown: filteredEntries.count)
-                        }
-                    }
+            } else if let plan = appState.plan,
+                      Self.listContent(plan: plan, typeKey: appState.selectedTypeKey, search: "", matches: 0) == .notInPreview {
+                // checked after this Preview, or unchecked: not read, not empty
+                ContentUnavailableView {
+                    Label("Not in This Preview", systemImage: "eye.slash")
+                } description: {
+                    Text("Check this type and Preview again to see its objects.")
+                } actions: {
+                    Button("Preview") { appState.preview() }
+                        .disabled(!appState.canPreview)
                 }
+            } else {
+                // the filter only shows where it filters: a type's objects
+                typeList
+                    .searchable(text: $appState.searchText, placement: .automatic, prompt: "Filter \(typeTitle)")
             }
         }
-        .searchable(text: $appState.searchText, placement: .automatic, prompt: "Filter by name")
         .navigationTitle(typeTitle)
         .toolbar {
-            if let typeKey = appState.selectedTypeKey, typeKey != AppState.summaryKey, appState.plan != nil {
+            if let typeKey = appState.listedTypeKey {
+                let name = ObjectRegistry.type(typeKey)?.displayName ?? typeKey
                 ToolbarItem {
                     Menu("Select", systemImage: "checklist") {
-                        Button("Check All") {
+                        Button("Check All \(name)") {
                             appState.setAllIncluded(true, typeKey: typeKey)
                         }
-                        Button("Uncheck All") {
+                        Button("Uncheck All \(name)") {
                             appState.setAllIncluded(false, typeKey: typeKey)
                         }
                     }
-                    .help("Check or uncheck every object of this type.")
+                    .help("Check or uncheck every object of this type for the run (Migration menu).")
                 }
             }
         }
+    }
+
+    @ViewBuilder private var typeList: some View {
+        @Bindable var appState = appState
+        if let plan = appState.plan,
+           Self.listContent(plan: plan, typeKey: appState.selectedTypeKey, search: appState.searchText,
+                            matches: filteredEntries.count) == .noMatches {
+            ContentUnavailableView.search(text: appState.searchText)
+        } else {
+            List(selection: $appState.selectedObjectID) {
+                Section {
+                    ForEach(filteredEntries) { entry in
+                        ObjectRow(entry: entry)
+                            .tag(entry.id)
+                    }
+                } header: {
+                    if let typeKey = appState.selectedTypeKey {
+                        TypeCounts(typeKey: typeKey, shown: filteredEntries.count)
+                    }
+                }
+            }
+        }
+    }
+
+    /// What the middle column shows for a plan and the selected type.
+    enum ListContent: Equatable {
+        case summary
+        /// A type that wasn't part of this Preview: not read, not empty.
+        case notInPreview
+        /// A filter that matches none of the type's objects.
+        case noMatches
+        /// The type's objects (or "No objects" for a type that has none).
+        case objects
+    }
+
+    static func listContent(plan: MigrationPlan, typeKey: String?, search: String, matches: Int) -> ListContent {
+        guard let typeKey, typeKey != AppState.summaryKey else { return .summary }
+        guard plan.typeKeys.contains(typeKey) else { return .notInPreview }
+        if !search.isEmpty && matches == 0 { return .noMatches }
+        return .objects
     }
 
     private var typeTitle: String {
@@ -75,7 +117,7 @@ struct ObjectListView: View {
 
 /// The selected type's outcomes in a line, and how many of its changes
 /// are checked: "2 to create · 1 to update · 4 unchanged — 3 of 3 checked".
-private struct TypeCounts: View {
+struct TypeCounts: View {
     @Environment(AppState.self) private var appState
     let typeKey: String
     /// How many rows the filter leaves.
@@ -83,10 +125,19 @@ private struct TypeCounts: View {
 
     var body: some View {
         let entries = appState.plan?.entries(for: typeKey) ?? []
-        Text(Self.summary(entries, checked: entries.filter(appState.isIncluded).count, shown: shown))
+        let checked = entries.filter(appState.isIncluded).count
+        Text(Self.summary(entries, checked: checked, shown: shown))
             .font(.callout.monospacedDigit())
             .foregroundStyle(.secondary)
             .textCase(nil)
+            .accessibilityLabel(Self.spokenSummary(entries, checked: checked, shown: shown))
+    }
+
+    /// The same line for VoiceOver, with commas instead of "·" and "—".
+    static func spokenSummary(_ entries: [ObjectPlan], checked: Int, shown: Int) -> String {
+        summary(entries, checked: checked, shown: shown)
+            .replacingOccurrences(of: " · ", with: ", ")
+            .replacingOccurrences(of: " — ", with: "; ")
     }
 
     static func summary(_ entries: [ObjectPlan], checked: Int, shown: Int) -> String {

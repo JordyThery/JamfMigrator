@@ -42,18 +42,25 @@ struct SidebarView: View {
                     Label("Summary", systemImage: "list.bullet.rectangle")
                         .tag(AppState.summaryKey)
                 }
-                HStack {
-                    Button("Check All") {
-                        appState.selectedTypeKeys = Set(ObjectRegistry.types.map(\.key))
+                // a click target of at least 20 pt, apart enough not to hit
+                // the wrong one (both can be undone)
+                HStack(spacing: 14) {
+                    Button {
+                        appState.setAllTypesSelected(true)
+                    } label: {
+                        Text("Check All").frame(minHeight: 20).contentShape(.rect)
                     }
-                    Button("Uncheck All") {
-                        appState.selectedTypeKeys = []
+                    .help("Checks every object type for the next Preview.")
+                    Button {
+                        appState.setAllTypesSelected(false)
+                    } label: {
+                        Text("Uncheck All").frame(minHeight: 20).contentShape(.rect)
                     }
+                    .help("Unchecks every object type. Edit › Undo puts them back.")
                     Spacer()
                 }
                 .buttonStyle(.link)
                 .font(.callout)
-                .controlSize(.small)
             } header: {
                 Text("Object Types")
             }
@@ -168,13 +175,7 @@ private struct TypeRow: View {
         HStack {
             Toggle(type.displayName, isOn: .init(
                 get: { !unavailable && appState.selectedTypeKeys.contains(type.key) },
-                set: { included in
-                    if included {
-                        appState.selectedTypeKeys.insert(type.key)
-                    } else {
-                        appState.selectedTypeKeys.remove(type.key)
-                    }
-                }))
+                set: { included in appState.setTypeSelected(included, typeKey: type.key) }))
                 .toggleStyle(.checkbox)
             Spacer()
             if unavailable {

@@ -15,6 +15,8 @@ struct ContentView: View {
 
     @Environment(AppState.self) private var appState
     @Environment(UpdateChecker.self) private var updates
+    /// The window's Edit › Undo, for checks and the type selection.
+    @Environment(\.undoManager) private var undoManager
     @State private var showRunConfirmation = false
     @State private var showRunSheet = false
     @State private var showCloneWizard = false
@@ -100,7 +102,11 @@ struct ContentView: View {
         .onChange(of: appState.wipeRequested) { takeMenuRequests() }
         .onChange(of: appState.runRequested) { takeMenuRequests() }
         // a menu command chosen while the window was closed opens it first
-        .onAppear { takeMenuRequests() }
+        .onAppear {
+            appState.undoManager = undoManager
+            takeMenuRequests()
+        }
+        .onChange(of: undoManager) { appState.undoManager = undoManager }
         .confirmationDialog(runConfirmationTitle, isPresented: $showRunConfirmation) {
             Button(appState.runConfirmationButton, role: appState.mode == .delete ? .destructive : nil) {
                 if appState.run() {
@@ -126,12 +132,18 @@ struct ContentView: View {
             UpdateView()
                 .environment(updates)
         }
-        .alert("Can’t Complete This Action", isPresented: .init(
+        // each problem has its own title, and a button for its next step
+        .alert(appState.lastError?.title ?? "", isPresented: .init(
             get: { appState.lastError != nil },
-            set: { if !$0 { appState.lastError = nil } })) {
-            Button("OK", role: .cancel) {}
-        } message: {
-            Text(appState.lastError ?? "")
+            set: { if !$0 { appState.lastError = nil } }), presenting: appState.lastError) { problem in
+            if let action = problem.action {
+                ProblemActionButton(action: action)
+                Button("Cancel", role: .cancel) {}
+            } else {
+                Button("OK", role: .cancel) {}
+            }
+        } message: { problem in
+            Text(problem.message)
         }
     }
 

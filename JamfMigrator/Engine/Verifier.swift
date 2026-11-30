@@ -40,6 +40,29 @@ struct VerifyReport: Sendable {
     var notCheckedCount: Int {
         types.filter { $0.notChecked != nil }.count
     }
+
+    /// The exported report: the types by the names the screen shows.
+    func exportText(date: Date) -> String {
+        var lines = ["Clone verification — \(date.formatted())", summaryLine, ""]
+        for result in types {
+            let name = ObjectRegistry.type(result.typeKey)?.displayName ?? result.typeKey
+            lines.append("\(name): \(result.sourceCount) source / \(result.destCount.map(String.init) ?? "?") destination")
+            if let reason = result.notChecked { lines.append("  Not checked: \(reason)") }
+            lines.append(contentsOf: result.discrepancies.map { "  Differs: \($0)" })
+            lines.append(contentsOf: result.blocked.map { "  Blocked: \($0)" })
+        }
+        return lines.joined(separator: "\n")
+    }
+
+    /// The result in a line, as Clone Tenant's Verify step and VoiceOver say it.
+    var summaryLine: String {
+        if isClean { return "Verified: a second run would write nothing." }
+        let differs = "\(Plural.count(discrepancyCount, "object")) \(discrepancyCount == 1 ? "differs or is" : "differ or are") missing"
+        if notCheckedCount > 0 {
+            return "\(Plural.count(notCheckedCount, "type")) couldn’t be checked\(discrepancyCount > 0 ? "; \(differs)" : "")."
+        }
+        return "\(differs)."
+    }
 }
 
 enum Verifier {
