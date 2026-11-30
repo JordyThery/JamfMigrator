@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.2.4 — 2026-11-30
+
+- Choosing username and password for a new Jamf Pro tenant in Settings › Connections no longer switches back to API client.
+
 ## 1.2.3 — 2026-11-28
 
 - A stopped run now shows as stopped, with how far it got, and Resume Run carries on where it left off, in the run window, Clone Tenant and Wipe Tenant alike.
