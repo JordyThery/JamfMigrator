@@ -28,6 +28,8 @@ struct CloneWizard: View {
 
     @Environment(AppState.self) private var appState
     @Environment(\.dismiss) private var dismiss
+    /// Set by Done, so the step reset as the wizard closes isn't announced.
+    @State private var isClosing = false
 
     /// Kept in AppState, so the wizard reopens on the step it was closed on
     /// while its plan is loaded.
@@ -59,6 +61,7 @@ struct CloneWizard: View {
                 case .run: RunStep(next: advance, backToPreview: { step = .preview })
                 case .verify: VerifyStep(done: {
                     // the clone is done: next time starts at Connect
+                    isClosing = true
                     appState.cloneStep = .connect
                     dismiss()
                 })
@@ -74,7 +77,7 @@ struct CloneWizard: View {
         .frame(minWidth: 620, minHeight: 480)
         // the content changes in place: VoiceOver hears which step it is
         .onChange(of: appState.cloneStep) { _, step in
-            AppState.announce(Self.stepAnnouncement(step))
+            if !isClosing { AppState.announce(Self.stepAnnouncement(step)) }
         }
     }
 
@@ -557,6 +560,11 @@ private struct RunStep: View {
                         Text(NotDoneRow.heading(appState.mode))
                             .font(.headline)
                             .accessibilityAddTraits(.isHeader)
+                        if let note = NotDoneRow.blockedNote(report) {
+                            Text(note)
+                                .font(.callout)
+                                .foregroundStyle(.secondary)
+                        }
                         ForEach(report.failures) { entry in
                             NotDoneRow(entry: entry)
                             Divider()
@@ -643,8 +651,8 @@ private struct VerifyStep: View {
                     .font(.headline)
                 if !report.isClean {
                     Text(report.discrepancyCount > 0
-                         ? "To copy what differs, go Back and run again, or Preview again from the main window. Verify Again checks once more."
-                         : "Verify Again checks the types that couldn’t be checked once more.")
+                         ? "To copy what differs, Preview again and run: go Back to Preview, or use Preview in the main window. Verify Again checks everything once more."
+                         : "Verify Again checks everything once more.")
                         .font(.callout)
                         .foregroundStyle(.secondary)
                 }
@@ -706,7 +714,8 @@ private struct VerifyStep: View {
         do {
             try report.exportText(date: Date()).write(to: url, atomically: true, encoding: .utf8)
         } catch {
-            appState.lastError = .notSaved("The Verification Report", error.localizedDescription)
+            appState.lastError = .notSaved(title: "The Verification Report", what: "The verification report",
+                                           error.localizedDescription)
         }
     }
 }

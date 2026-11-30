@@ -42,7 +42,7 @@ struct Tenant: Identifiable, Codable, Hashable, Sendable {
 
 extension Tenant {
     /// Decodes tenants.json with the synthesized keys. Saved files from
-    /// before 1.2.4 used an empty username for API client, so an empty one
+    /// before 1.3.0 used an empty username for API client, so an empty one
     /// is read as nil: no saved tenant changes how it signs in.
     init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)

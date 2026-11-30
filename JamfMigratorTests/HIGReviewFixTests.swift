@@ -244,6 +244,53 @@ final class HIGReviewAppTests {
         app.mode = .copy
     }
 
+    // MARK: Review of the fixes
+
+    @Test("A new Preview drops the last Verify result, and Clone goes on from its Preview step")
+    func previewClearsVerify() async throws {
+        let (app, _) = try await previewedApp()
+        #expect(app.verify())
+        try await waitUntil { !app.isVerifying }
+        #expect(app.verifyReport != nil)
+        app.cloneStep = .verify
+        app.preview()
+        #expect(app.verifyReport == nil)
+        #expect(app.cloneStep == .preview)
+        try await waitUntil { !app.isPlanning }
+    }
+
+    @Test("Preview waits while Verify reads the tenants")
+    func noPreviewDuringVerify() async throws {
+        let app = demoApp()
+        app.selectedTypeKeys = ["categories"]
+        #expect(app.canPreview)
+        #expect(app.verify())
+        #expect(!app.canPreview)
+        try await waitUntil { !app.isVerifying }
+        #expect(app.canPreview)
+    }
+
+    @Test("Undo shows its result: the type whose checks it put back")
+    func undoShowsTheType() async throws {
+        let (app, undo) = try await previewedApp()
+        action(undo) { app.setAllIncluded(false, typeKey: "categories") }
+        app.selectedTypeKey = AppState.summaryKey
+        undo.undo()
+        #expect(app.selectedTypeKey == "categories")
+    }
+
+    @Test("A finished run leaves nothing to undo")
+    func finishedRunClearsUndo() async throws {
+        let (app, undo) = try await previewedApp()
+        let entry = try #require(app.plan?.entries.first { $0.change.isRunnable })
+        action(undo) { app.setIncluded(false, entry) }
+        action(undo) { app.setIncluded(true, entry) }
+        #expect(app.run())
+        try await waitUntil { !app.isRunning }
+        #expect(app.plan == nil, "the run finished cleanly")
+        #expect(!undo.canUndo)
+    }
+
     // MARK: NAV-001: Clone Tenant's step
 
     @Test("Clone Tenant keeps its step while the plan is loaded, and starts again after the tenants or mode change")
@@ -336,9 +383,10 @@ struct HIGReviewWordingTests {
         #expect(protected.title == "Golden Master Is Protected")
         #expect(protected.action == .openSettings(tab: SettingsTabName.connections))
         #expect(protected.action?.title == "Open Connections Settings")
-        let saved = AppProblem.notSaved("The Verification Report", "Disk full.")
+        let saved = AppProblem.notSaved(title: "The Verification Report", what: "The verification report", "Disk full.")
         #expect(saved.action == nil, "nothing to do: only OK")
         #expect(saved.title == "The Verification Report Couldn’t Be Saved")
+        #expect(saved.message == "The verification report couldn’t be saved: Disk full.")
     }
 
     // MARK: FLOW-003, FLOW-011, FLOW-012
@@ -356,6 +404,15 @@ struct HIGReviewWordingTests {
         #expect(AppState.runOutcome(report, mode: .copy).text.hasPrefix("Run stopped: 1 of 3 done"))
         report.stopReason = "Scripts › “A”: changed since Preview."
         #expect(AppState.runOutcome(report, mode: .copy).text == report.stopReason)
+    }
+
+    @Test("Blocked rows in the list are explained: Resume Run retries only the failed ones")
+    func blockedNote() {
+        var report = RunReport()
+        report.entries = [entry(.failed(reason: "403"))]
+        #expect(NotDoneRow.blockedNote(report) == nil)
+        report.entries.append(entry(.blocked(reason: "Admin account."), id: "2"))
+        #expect(NotDoneRow.blockedNote(report)?.contains("retries only the failed ones") == true)
     }
 
     @Test("Objects a run didn't finish have one name everywhere, with the type and Jamf's reason")
@@ -409,7 +466,7 @@ struct HIGReviewWordingTests {
         report.fileProblems = [RunReport.exportProblem(count: 2, folder: "20261130-120000")]
         let text = RunReportFile(report: report, mode: .copy, sourceName: "A", destinationName: "B",
                                  started: Date(), finished: Date(), wasStopped: false).text
-        #expect(text.contains("Note: 2 payloads couldn’t be exported to 20261130-120000."))
+        #expect(text.contains("Note: 2 export files couldn’t be written to 20261130-120000."))
     }
 
     @Test("A journal that can't be saved keeps the first reason")
@@ -447,7 +504,7 @@ struct HIGReviewWordingTests {
         let report = await engine.migrate(typeKeys: ["categories"])
         #expect(report.entries.first?.status == .created(destId: "77"), "the run itself goes on")
         #expect(report.fileProblems.count == 1)
-        #expect(report.fileProblems.first?.contains("couldn’t be exported") == true)
+        #expect(report.fileProblems.first?.contains("export files couldn’t be written") == true)
     }
 
     // MARK: A11Y-001, A11Y-002, FLOW-009

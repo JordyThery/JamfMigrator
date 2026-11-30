@@ -228,7 +228,7 @@ final class AppState {
         } else {
             includedObjectIds[entry.typeKey]?.remove(entry.objectId)
         }
-        registerChecksUndo(restoring: before,
+        registerChecksUndo(restoring: before, typeKey: entry.typeKey,
                            name: "\(included ? "Check" : "Uncheck") “\(entry.name.isEmpty ? "(unnamed)" : entry.name)”")
     }
 
@@ -239,7 +239,7 @@ final class AppState {
         includedObjectIds[typeKey] = included ? Set(runnable) : []
         guard includedObjectIds != before else { return }
         let type = ObjectRegistry.type(typeKey)?.displayName ?? typeKey
-        registerChecksUndo(restoring: before, name: "\(included ? "Check" : "Uncheck") All \(type)")
+        registerChecksUndo(restoring: before, typeKey: typeKey, name: "\(included ? "Check" : "Uncheck") All \(type)")
     }
 
     /// The object list's type, when one is showing (not the Summary): what
@@ -286,7 +286,7 @@ final class AppState {
         undoManager?.removeAllActions(withTarget: self)
     }
 
-    private func registerChecksUndo(restoring snapshot: [String: Set<String>], name: String) {
+    private func registerChecksUndo(restoring snapshot: [String: Set<String>], typeKey: String, name: String) {
         guard let undoManager, let planId = plan?.id else { return }
         undoManager.registerUndo(withTarget: self) { state in
             MainActor.assumeIsolated {
@@ -294,7 +294,9 @@ final class AppState {
                 guard state.plan?.id == planId else { return }
                 let current = state.includedObjectIds
                 state.includedObjectIds = Self.restricted(snapshot, to: state.plan)
-                state.registerChecksUndo(restoring: current, name: name)
+                // show what changed back: the type's objects
+                state.selectedTypeKey = typeKey
+                state.registerChecksUndo(restoring: current, typeKey: typeKey, name: name)
             }
         }
         undoManager.setActionName(name)
@@ -538,7 +540,7 @@ final class AppState {
 
     var canPreview: Bool {
         // a Preview uses the mappings proposed for the pair, so it waits for them
-        guard !isPlanning && !isRunning && !isLoadingMappings, tour.index == nil,
+        guard !isPlanning && !isRunning && !isLoadingMappings && !isBackingUp && !isVerifying, tour.index == nil,
               destTenant != nil, !selectedTypeKeys.isEmpty else { return false }
         if mode == .delete { return true }
         // copying a tenant onto itself is never meaningful
@@ -721,6 +723,10 @@ final class AppState {
         report = nil
         // Wipe's backup belongs to one Preview: a new one needs a new backup
         backupResult = nil
+        // so does a Verify result: it was for the plan before
+        verifyReport = nil
+        // Clone Tenant goes on from this Preview, not from a later step of the last one
+        if cloneStep.rawValue > CloneWizard.Step.preview.rawValue { cloneStep = .preview }
         lastError = nil
         let mode = mode
         let typeKeys = previewTypeKeys
@@ -799,7 +805,9 @@ final class AppState {
     }
 
     static func previewAnnouncement(_ plan: MigrationPlan) -> String {
-        if let unread = plan.readFailureLine { return "Preview finished. \(unread)" }
+        if let unread = plan.readFailureLine {
+            return ["Preview finished. \(unread)", plan.firstReadFailure].compactMap { $0 }.joined(separator: " ")
+        }
         let counts = plan.counts
         if plan.mode == .delete {
             return counts.delete == 0 ? "Preview finished: nothing to delete."
@@ -854,6 +862,7 @@ final class AppState {
         report = nil
         reportFileURL = nil
         reportSaveError = nil
+        verifyReport = nil
         isStopping = false
         lastError = nil
         // decided now: switching demo mode during the run doesn't move its report
@@ -1058,6 +1067,7 @@ final class AppState {
             // done: remove the journal and discard the now-stale plan
             await journal.finish()
             plan = nil
+            clearChecksUndo()
         }
         // on real failures the plan stays, so Resume Run can retry
     }
@@ -1329,7 +1339,8 @@ struct AppProblem: Equatable, Sendable {
                    action: .openSettings(tab: SettingsTabName.connections))
     }
 
-    static func notSaved(_ what: String, _ reason: String) -> AppProblem {
-        AppProblem(title: "\(what) Couldn’t Be Saved", message: "\(what) couldn’t be saved: \(reason)")
+    /// - Parameters: title: "The Verification Report"; what: "The verification report".
+    static func notSaved(title: String, what: String, _ reason: String) -> AppProblem {
+        AppProblem(title: "\(title) Couldn’t Be Saved", message: "\(what) couldn’t be saved: \(reason)")
     }
 }

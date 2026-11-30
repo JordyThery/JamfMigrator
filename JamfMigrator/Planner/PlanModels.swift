@@ -136,7 +136,7 @@ struct MigrationPlan: Sendable, Codable {
         let keys = unreadTypeKeys
         guard !keys.isEmpty else { return nil }
         let names = keys.map { ObjectRegistry.type($0)?.displayName ?? $0 }
-        return "Preview couldn’t read everything: \(ListFormatter.localizedString(byJoining: names)). The plan may be incomplete; fix the problem and Preview again."
+        return "Preview couldn’t read \(ListFormatter.localizedString(byJoining: names)), so the plan may be incomplete. Fix the reason given, then Preview again."
     }
 
     /// The plan's outcome in a line, for the summary's header.

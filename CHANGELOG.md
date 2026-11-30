@@ -6,7 +6,7 @@
 - Checking and unchecking objects and object types can be undone with Edit › Undo (⌘Z), for the current Preview. A new Preview starts afresh.
 - The Migration menu has Check All and Uncheck All for the object types and for the objects of the type on screen; the toolbar’s Select menu names the type.
 - Clone Tenant reopens on the step it was closed on while its plan is loaded, lists each object that wasn’t written with Jamf’s reason, has Verify Again when Verify finds differences, and keeps its buttons in reach on every step.
-- The run window opens with how the run ended, and Resume Run stands out when there is something left to do. Objects a run didn’t finish are called “Not Written” (“Not Deleted” in delete mode) everywhere.
+- The run window opens with how the run ended, and Resume Run stands out when there is something left to do. Objects a run didn’t finish are listed as “Not Written” (“Not Deleted” in delete mode) in the run window, Clone Tenant and Wipe Tenant.
 - A run journal or payload export that can’t be saved is shown with the run’s results and noted in its report.
 - Verify and Backup show their progress per type, like Preview.
 - Alerts name the problem and offer the next step, such as Preview Again or opening the right Settings tab.

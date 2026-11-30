@@ -224,6 +224,13 @@ struct NotDoneRow: View {
         }
     }
 
+    /// Under the heading when Blocked rows are listed too: Resume Run
+    /// retries only the failed ones.
+    static func blockedNote(_ report: RunReport) -> String? {
+        guard report.failures.contains(where: { if case .blocked = $0.status { true } else { false } }) else { return nil }
+        return "Blocked objects are left out by design; Resume Run retries only the failed ones."
+    }
+
     /// The section's name for these objects: one phrase in every place.
     static func heading(_ mode: RunMode) -> String {
         mode == .delete ? "Not Deleted" : "Not Written"
@@ -249,9 +256,15 @@ private struct ReportSummary: View {
                 }
             }
             if !report.failures.isEmpty {
-                Section(NotDoneRow.heading(mode)) {
+                Section {
                     ForEach(report.failures) { entry in
                         NotDoneRow(entry: entry)
+                    }
+                } header: {
+                    Text(NotDoneRow.heading(mode))
+                } footer: {
+                    if let note = NotDoneRow.blockedNote(report) {
+                        Text(note)
                     }
                 }
             }

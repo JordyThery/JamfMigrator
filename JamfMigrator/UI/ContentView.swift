@@ -17,6 +17,7 @@ struct ContentView: View {
     @Environment(UpdateChecker.self) private var updates
     /// The window's Edit › Undo, for checks and the type selection.
     @Environment(\.undoManager) private var undoManager
+    @Environment(\.openSettings) private var openSettings
     @State private var showRunConfirmation = false
     @State private var showRunSheet = false
     @State private var showCloneWizard = false
@@ -136,10 +137,15 @@ struct ContentView: View {
         .alert(appState.lastError?.title ?? "", isPresented: .init(
             get: { appState.lastError != nil },
             set: { if !$0 { appState.lastError = nil } }), presenting: appState.lastError) { problem in
-            if let action = problem.action {
-                ProblemActionButton(action: action)
+            // plain buttons: an alert shows only those; the message names the Settings tab
+            switch problem.action {
+            case .previewAgain?:
+                Button("Preview Again") { appState.preview() }
                 Button("Cancel", role: .cancel) {}
-            } else {
+            case .openSettings?:
+                Button("Open Settings") { openSettings() }
+                Button("Cancel", role: .cancel) {}
+            case nil:
                 Button("OK", role: .cancel) {}
             }
         } message: { problem in

@@ -41,9 +41,10 @@ struct RunReport: Codable, Sendable {
         "The run journal couldn’t be saved: \(reason) Resume Run may stop and ask for a new Preview."
     }
 
-    /// Payload exports (Settings › Export) that couldn't be written.
+    /// Payload export files (Settings › Export; an object's source and
+    /// written payloads are two files) that couldn't be written.
     static func exportProblem(count: Int, folder: String) -> String {
-        "\(Plural.count(count, "payload")) couldn’t be exported to \(folder). The activity log has the reasons."
+        "\(Plural.count(count, "export file")) couldn’t be written to \(folder). The activity log has the reasons."
     }
 
     /// The checked rows that are done (created, updated, unchanged or

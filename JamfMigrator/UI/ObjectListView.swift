@@ -28,14 +28,7 @@ struct ObjectListView: View {
             } else if let plan = appState.plan,
                       Self.listContent(plan: plan, typeKey: appState.selectedTypeKey, search: "", matches: 0) == .notInPreview {
                 // checked after this Preview, or unchecked: not read, not empty
-                ContentUnavailableView {
-                    Label("Not in This Preview", systemImage: "eye.slash")
-                } description: {
-                    Text("Check this type and Preview again to see its objects.")
-                } actions: {
-                    Button("Preview") { appState.preview() }
-                        .disabled(!appState.canPreview)
-                }
+                NotInPreviewView(typeKey: appState.selectedTypeKey ?? "")
             } else {
                 // the filter only shows where it filters: a type's objects
                 typeList
@@ -112,6 +105,34 @@ struct ObjectListView: View {
         let entries = plan.entries(for: typeKey)
         guard !appState.searchText.isEmpty else { return entries }
         return entries.filter { $0.name.localizedCaseInsensitiveContains(appState.searchText) }
+    }
+}
+
+/// A type that wasn't part of this Preview: why, and the way to see it.
+private struct NotInPreviewView: View {
+    @Environment(AppState.self) private var appState
+    let typeKey: String
+
+    var body: some View {
+        let type = ObjectRegistry.type(typeKey)
+        if type?.requiresGateway == true && !appState.gatewayAvailable {
+            ContentUnavailableView("Not in This Preview", systemImage: "bolt.horizontal.circle",
+                                   description: Text(PreflightReport.gatewayOnlyReason))
+        } else {
+            ContentUnavailableView {
+                Label("Not in This Preview", systemImage: "eye.slash")
+            } description: {
+                Text(appState.selectedTypeKeys.contains(typeKey)
+                     ? "This type was checked after the last Preview. Preview again to see its objects."
+                     : "This type isn’t checked. Check it and Preview again to see its objects.")
+            } actions: {
+                Button(appState.selectedTypeKeys.contains(typeKey) ? "Preview Again" : "Check and Preview") {
+                    appState.setTypeSelected(true, typeKey: typeKey)
+                    appState.preview()
+                }
+                .disabled(!appState.canPreview && appState.selectedTypeKeys.contains(typeKey))
+            }
+        }
     }
 }
 
