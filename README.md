@@ -133,8 +133,9 @@ API roles and clients, and package files below.
 3. Review the plan. Preview opens on a **Summary** page: totals per outcome,
    and every planned type with its counts (the sidebar shows them too).
    Select a type to see its objects with their checkboxes, and an object to see
-   its diff in the inspector. Uncheck anything to leave it out. To copy one
-   script: Uncheck All types → check Scripts → Preview → Select › Uncheck All →
+   its diff in the inspector. Uncheck anything to leave it out (Edit › Undo
+   puts back checks changed since the last Preview). To copy one script:
+   Uncheck All types → check Scripts → Preview → Select › Uncheck All Scripts →
    check the one script.
 4. Click **Run** (⌘R) and confirm. Run carries out exactly what Preview showed:
    only the checked objects Preview marked to create, update or replace.
