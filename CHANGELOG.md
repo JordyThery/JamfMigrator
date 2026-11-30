@@ -9,7 +9,7 @@
 - The run window opens with how the run ended, and Resume Run stands out when there is something left to do. Objects a run didn’t finish are listed as “Not Written” (“Not Deleted” in delete mode) in the run window, Clone Tenant and Wipe Tenant.
 - A run journal or payload export that can’t be saved is shown with the run’s results and noted in its report.
 - Verify and Backup show their progress per type, like Preview.
-- Alerts name the problem and offer the next step, such as Preview Again or opening the right Settings tab.
+- Alerts name the problem and offer the next step, such as Preview Again or Open Settings.
 - The object list’s filter appears only on a type’s objects, names the type, clears when you pick another type, and says when nothing matches. A type that wasn’t part of the Preview says so, with a Preview button.
 - VoiceOver announces when Preview, Run, the connection check, Backup and Verify finish, and each step of Clone Tenant; counts are read as words. The sidebar’s Check All and Uncheck All are easier to click.
 - Choosing username and password for a new Jamf Pro tenant in Settings › Connections no longer switches back to API client.
