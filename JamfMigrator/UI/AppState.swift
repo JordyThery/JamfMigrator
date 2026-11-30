@@ -290,8 +290,9 @@ final class AppState {
         guard let undoManager, let planId = plan?.id else { return }
         undoManager.registerUndo(withTarget: self) { state in
             MainActor.assumeIsolated {
-                // only on the plan the checks were made on
-                guard state.plan?.id == planId else { return }
+                // only on the plan the checks were made on, and never while
+                // a run writes: its checks are what a Resume Run would use
+                guard state.plan?.id == planId, !state.isRunning else { return }
                 let current = state.includedObjectIds
                 state.includedObjectIds = Self.restricted(snapshot, to: state.plan)
                 // show what changed back: the type's objects

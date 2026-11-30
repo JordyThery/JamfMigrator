@@ -207,6 +207,17 @@ final class HIGReviewAppTests {
         #expect(app.includedObjectIds.values.allSatisfy { $0.isEmpty }, "checks from the earlier plan came back")
     }
 
+    @Test("Undo doesn't change the checks while a run is going")
+    func noUndoDuringRun() async throws {
+        let (app, undo) = try await previewedApp()
+        action(undo) { app.setAllIncluded(false, typeKey: "categories") }
+        let duringRun = app.includedObjectIds
+        app.isRunning = true
+        undo.undo()
+        #expect(app.includedObjectIds == duringRun, "⌘Z changed what a Resume Run would carry out")
+        app.isRunning = false
+    }
+
     @Test("Undo only puts back rows Run can carry out")
     func undoKeepsToRunnableRows() {
         let plan = MigrationPlan(mode: .copy, entries: [
