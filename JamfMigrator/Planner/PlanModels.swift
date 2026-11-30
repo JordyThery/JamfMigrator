@@ -109,4 +109,52 @@ struct MigrationPlan: Sendable, Codable {
         let counts = counts
         return counts.create + counts.update + counts.replace + counts.delete
     }
+
+    // MARK: Read failures
+
+    /// The types Preview couldn't read, wholly or in part (a tenant that
+    /// didn't answer, a missing permission, an object that couldn't be
+    /// fetched), in registry order. Such a plan can't tell whether the
+    /// tenants match, so it never reads as "Nothing to do".
+    var unreadTypeKeys: [String] {
+        let unread = Set(entries.filter(\.isReadFailure).map(\.typeKey))
+        return ObjectRegistry.types.map(\.key).filter(unread.contains)
+    }
+
+    var hasReadFailures: Bool { entries.contains(where: \.isReadFailure) }
+
+    /// The first read failure, as "Scripts: <Jamf's reason>".
+    var firstReadFailure: String? {
+        guard let entry = entries.first(where: \.isReadFailure), case .blocked(let reason) = entry.change else { return nil }
+        let type = ObjectRegistry.type(entry.typeKey)?.displayName ?? entry.typeKey
+        return entry.objectId == "-" ? "\(type): \(reason)" : "\(type) › “\(entry.name)”: \(reason)"
+    }
+
+    /// The read-failure line shown above a plan: which types Preview
+    /// couldn't read. Nil when it read everything.
+    var readFailureLine: String? {
+        let keys = unreadTypeKeys
+        guard !keys.isEmpty else { return nil }
+        let names = keys.map { ObjectRegistry.type($0)?.displayName ?? $0 }
+        return "Preview couldn’t read everything: \(ListFormatter.localizedString(byJoining: names)). The plan may be incomplete; fix the problem and Preview again."
+    }
+
+    /// The plan's outcome in a line, for the summary's header.
+    /// - Parameter checkedChanges: the checked Create, Update, Replace and
+    ///   Delete rows (`AppState.effectiveChangeCount`).
+    func outcomeLine(checkedChanges: Int) -> String {
+        if checkedChanges > 0 {
+            return "Select a type below or in the sidebar to review its objects, then Run."
+        }
+        if hasReadFailures {
+            // a type that couldn't be read may still hold differences
+            return mode == .copy
+                ? "Nothing to run, but Preview couldn’t read every type, so it can’t tell whether the destination matches."
+                : "Nothing to run, but Preview couldn’t read every type, so it can’t tell what is left to delete."
+        }
+        if changeCount > 0 {
+            return "Every change is unchecked. Check the objects to include in the run."
+        }
+        return mode == .copy ? "Nothing to do — the destination already matches." : "Nothing to delete."
+    }
 }

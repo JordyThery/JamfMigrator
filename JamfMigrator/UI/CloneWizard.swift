@@ -393,6 +393,7 @@ private struct PreviewStep: View {
                     GridRow { Text("Unchanged").fontWeight(.semibold); Text("\(counts.unchanged)") }
                     GridRow { Text("Blocked").fontWeight(.semibold); Text("\(counts.blocked)") }
                 }
+                ReadFailureBanner(plan: plan)
                 Text("Close the wizard to review every object and its diff in the main window; the plan stays loaded.")
                     .font(.callout)
                     .foregroundStyle(.secondary)
@@ -410,11 +411,23 @@ private struct PreviewStep: View {
                     Button("Preview Again") { appState.preview() }
                     Button("Continue") { next() }
                         .buttonStyle(.borderedProminent)
-                        .disabled(!appState.canRun && appState.plan?.changeCount != 0)
+                        .disabled(!CloneWizard.canContinue(plan: appState.plan, canRun: appState.canRun))
                 }
             }
         }
         .padding()
+    }
+}
+
+extension CloneWizard {
+    /// Preview's Continue goes on to Run: a plan Run can carry out, or one
+    /// with nothing to change that Preview read completely. A plan whose
+    /// types couldn't be read and that has nothing to run stays at Preview,
+    /// never reading as "nothing to do".
+    static func canContinue(plan: MigrationPlan?, canRun: Bool) -> Bool {
+        guard let plan else { return false }
+        if canRun { return true }
+        return plan.changeCount == 0 && !plan.hasReadFailures
     }
 }
 
@@ -451,6 +464,8 @@ private struct RunStep: View {
                       : "Run finished with \(Plural.count(failures.count, "object")) not migrated. Resume Run retries them.",
                       systemImage: failures.isEmpty ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
                     .statusColor(failures.isEmpty ? .green : .orange)
+            } else if let plan = appState.plan, plan.hasReadFailures, appState.effectiveChangeCount == 0 {
+                ReadFailureBanner(plan: plan)
             } else if appState.plan?.changeCount == 0 {
                 Label("Nothing to do — every object is already on the destination.", systemImage: "checkmark.circle.fill")
                     .statusColor(.green)

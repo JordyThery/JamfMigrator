@@ -90,6 +90,7 @@ struct WipeWizard: View {
                     Text("Close the wizard to review the full list in the main window; uncheck anything to keep it.")
                         .font(.callout)
                         .foregroundStyle(.secondary)
+                    ReadFailureBanner(plan: plan)
                 } else {
                     Button("Preview What Will Be Deleted") { appState.preview() }
                 }

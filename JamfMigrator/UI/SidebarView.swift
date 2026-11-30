@@ -102,15 +102,22 @@ private struct TenantPicker: View {
     }
 }
 
-private struct PreflightSummary: View {
+struct PreflightSummary: View {
     let preflight: PreflightReport
 
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
             let ok = preflight.isReady && preflight.flaggedTypes.isEmpty
-            Label("\(preflight.source.version ?? "?") → \(preflight.destination.version ?? "?")",
-                  systemImage: ok ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
-                .statusColor(ok ? .green : .orange)
+            if let unreachable = Self.unreachableLine(preflight) {
+                // a tenant that didn't answer says so, never "? → ?"
+                Label(unreachable, systemImage: "xmark.circle.fill")
+                    .statusColor(.red)
+                    .textSelection(.enabled)
+            } else {
+                Label(Self.versionLine(preflight), systemImage: ok ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
+                    .statusColor(ok ? .green : .orange)
+                    .accessibilityLabel(Self.spokenVersionLine(preflight))
+            }
             ForEach([("No permission", preflight.missingPermissionTypes),
                      ("Not found", preflight.notFoundTypes),
                      ("Couldn’t check", preflight.uncheckedTypes)].filter { !$0.1.isEmpty }, id: \.0) { title, keys in
@@ -131,6 +138,23 @@ private struct PreflightSummary: View {
             }
         }
         .font(.callout)
+    }
+
+    /// "Source unreachable: …", for each tenant that didn't answer; nil when both did.
+    static func unreachableLine(_ preflight: PreflightReport) -> String? {
+        var lines = [String]()
+        if !preflight.source.reachable { lines.append("Source unreachable: \(preflight.source.error ?? "No response.")") }
+        if !preflight.destination.reachable { lines.append("Destination unreachable: \(preflight.destination.error ?? "No response.")") }
+        return lines.isEmpty ? nil : lines.joined(separator: "\n")
+    }
+
+    static func versionLine(_ preflight: PreflightReport) -> String {
+        "\(preflight.source.version ?? "?") → \(preflight.destination.version ?? "?")"
+    }
+
+    /// The version line for VoiceOver, without the arrow.
+    static func spokenVersionLine(_ preflight: PreflightReport) -> String {
+        "Jamf Pro \(preflight.source.version ?? "unknown") to \(preflight.destination.version ?? "unknown")"
     }
 }
 
