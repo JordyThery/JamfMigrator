@@ -37,7 +37,7 @@ Shared code and the standards for every app: see JTKit's CLAUDE.md and ROADMAP.m
 
 ## Architecture
 
-- `Objects/ObjectType.swift`: the registry. Each type: API family and pinned version, paths, list shape, dependencies, step, delete order, and its `ObjectAccess` (Jamf Pro privileges from JTKit's table plus the Jamf Account capability).
+- `Objects/ObjectType.swift`: the registry. Each type: API family and pinned version, paths, list shape, dependencies, step, delete order, and its `ObjectAccess` (Jamf Pro privileges from JTKit's table plus the Jamf Account capability). Whenever a permission or privilege is added, removed or renamed, the README's Permissions tables and `docs/permissions.md` change with it, in the same commit (`PermissionsTableTests` checks the README).
 - `Transform/`: `ProTransformer`, `ClassicTransformer`, `ClassicXML`: strip read-only fields, remap ids by name, group remapping inside Blueprints.
 - `Planner/`: `MigrationPlanner` (dry run), `PayloadDiff`, `Preflight` (permission check), plan models.
 - `Engine/`: `MigrationEngine`, `DeleteEngine` (reverse order, retries objects still referenced), `RunJournal` (resume), `RunReport` (saved per run), `Verifier`, `IconMigrator`, `TenantMappings` (ADE instances, distribution points), `TenantExporter` (backup), `ExportWriter`.
