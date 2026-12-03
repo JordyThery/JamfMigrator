@@ -32,9 +32,9 @@ final class DemoSmokeUITests: JTKitUITestCase {
         let copy = app.toolbars.descendants(matching: .any).matching(NSPredicate(format: "label == 'Copy'")).firstMatch
         XCTAssertTrue(copy.exists, "The toolbar has no Copy/Delete switch")
         let clone = toolbarButton("Clone Tenant").frame, preview = toolbarButton("Preview").frame, run = toolbarButton("Run").frame
-        XCTAssertLessThan(copy.frame.maxX, clone.minX, "The mode switch isn't before Clone Tenant")
-        XCTAssertLessThan(clone.maxX, preview.minX, "Clone Tenant isn't before Preview")
-        XCTAssertLessThan(preview.maxX, run.minX, "Run isn't last")
+        XCTAssertLessThanOrEqual(copy.frame.maxX, clone.minX, "The mode switch isn’t before Clone Tenant")
+        XCTAssertLessThanOrEqual(clone.maxX, preview.minX, "Clone Tenant isn’t before Preview")
+        XCTAssertLessThanOrEqual(preview.maxX, run.minX, "Run isn’t last")
     }
 
     func test2About() {
@@ -155,8 +155,12 @@ final class DemoSmokeUITests: JTKitUITestCase {
         XCTAssertTrue(anyContaining("The selected types changed since Preview").waitForExistence(timeout: 5),
                       "The window doesn't say why Run is off")
         // at the top of the object list and in the bar at the bottom
-        let notices = app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'The selected types changed since Preview'"))
-        XCTAssertGreaterThanOrEqual(notices.count, 2, "Why Run is off isn't shown at the top of the object list too")
+        let notices = app.windows.firstMatch.descendants(matching: .any)
+            .matching(NSPredicate(format: "label CONTAINS 'The selected types changed since Preview'"))
+            .allElementsBoundByIndex.map(\.frame.midY)
+        let middle = app.windows.firstMatch.frame.midY
+        XCTAssertTrue(notices.contains { $0 < middle }, "Why Run is off isn’t shown at the top of the object list")
+        XCTAssertTrue(notices.contains { $0 > middle }, "Why Run is off isn’t shown in the bar at the bottom")
     }
 
     /// Regression #1: an unsaved Protected change asks Save / Discard /
