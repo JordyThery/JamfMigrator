@@ -1122,6 +1122,15 @@ final class AppState {
         saveReport(report, file: file)
         let outcome = Self.runOutcome(report, mode: file.mode)
         Self.announce(outcome.text, urgent: outcome.isProblem || !report.fileProblems.isEmpty)
+        // done: the journal goes and the now-stale plan with it, before the
+        // run counts as ended, so Run is never on for a plan just carried out
+        let finishedPlan = !invalidatesAfterRun && report.stopReason == nil && !report.wasStopped
+            && report.retryableFailures.isEmpty
+        if finishedPlan, let journal {
+            await journal.finish()
+            plan = nil
+            clearChecksUndo()
+        }
         self.isRunning = false
         self.isStopping = false
         self.activeMigration = nil
@@ -1138,19 +1147,9 @@ final class AppState {
             planIsStale = true
             return
         }
-        guard let journal else { return }
-        if report.wasStopped {
-            // Stop before the last checked row: the plan and the journal
-            // stay, so Resume Run carries on where the run left off
-            return
-        }
-        if report.retryableFailures.isEmpty {
-            // done: remove the journal and discard the now-stale plan
-            await journal.finish()
-            plan = nil
-            clearChecksUndo()
-        }
-        // on real failures the plan stays, so Resume Run can retry
+        // Stop before the last checked row: the plan and the journal stay,
+        // so Resume Run carries on where the run left off; on real failures
+        // the plan stays too, so Resume Run can retry
     }
 
     /// Whether the last run left work that Resume Run carries out: it was

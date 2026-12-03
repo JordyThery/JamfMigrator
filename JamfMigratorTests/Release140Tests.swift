@@ -192,7 +192,7 @@ final class Release140Tests {
         #expect(app.run())
         #expect(app.lastRunResults == nil, "not while it runs")
         try await waitUntil { !app.isRunning }
-        #expect(app.plan == nil, "the finished run clears its plan")
+        #expect(app.plan == nil, "the finished run clears its plan before it counts as ended")
         let results = try #require(app.lastRunResults)
         #expect(!results.entries.isEmpty)
         #expect(!app.canRun)
