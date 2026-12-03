@@ -2,7 +2,9 @@
 
 Jamf Migrator only needs the permissions for the object types you copy.
 This page lists them per type, so you can give each tenant’s API
-integration, API role or user account the least it needs.
+integration, API role or user account the least it needs. The summary, one
+row per permission, is in the README’s
+[Permissions](../README.md#permissions) section.
 
 ## How to read this page
 
@@ -12,6 +14,9 @@ and the two name permissions differently:
 - **Jamf Platform API**: an API integration in Jamf Account, granted
   *capabilities*. Each capability has actions such as Read, Create, Update and
   Delete. The API refers to them as `policies:read`, `policies:create`, and so on.
+  Jamf Account shows each capability by its name in Jamf’s permissions map,
+  e.g. `accounts` as **Admin account** and `applications` as **Apps**; the
+  README’s table gives both.
 - **Jamf Pro (direct connection)**: an API client with an API role, or a Jamf Pro user account,
   granted Jamf Pro *privileges* named `<Action> <group>`, e.g. **Read
   Policies** or **Create Policies**.
@@ -129,8 +134,12 @@ mode leaves them as they are.
   full-access administrator: the **Read** on accounts covers it.
 - **Distribution points**: Jamf’s spec lists Read alongside Update for
   updating them. The destination has Read anyway.
-- **Categories**: the category list also accepts Read Self Service. Grant
-  Read Categories.
+- **Categories**: on a direct connection the category list also accepts
+  Read Self Service; grant Read Categories. Behind the gateway, Jamf’s
+  permissions map says listing categories needs `self-service` **Read** as
+  well as `categories` **Read**.
+- **Enrollment customizations**: deleting one also needs **Read Enrollment
+  Customizations** on a direct connection. Delete mode has Read anyway.
 - **Patch management titles**: a new title is created by subscribing the
   destination to it from the same patch source, so the destination also
   needs **Read** on the patch sources: `patch-internal-source` and
