@@ -25,7 +25,7 @@ app for macOS 26 on top of the Jamf Platform API and the Jamf Pro APIs.
 - macOS 26 or later
 - Per tenant: a Jamf Platform API integration from Jamf Account, or a Jamf Pro
   API client or user account, with the permissions in
-  [Permissions](docs/permissions.md)
+  [Permissions](#permissions)
 
 ## Install
 
@@ -54,15 +54,6 @@ directly to Jamf Pro, those types are grayed out and left out of Preview.
 
 Client secrets and passwords are stored in the macOS Keychain (service
 `JamfMigrator-tenant`), never on disk.
-
-### Permissions
-
-The quick version: the source needs Read and the destination needs Read,
-Create and Update on every object type you copy, plus Delete for delete mode.
-For least privilege, [Permissions](docs/permissions.md) lists the Jamf Account
-permission and the Jamf Pro privileges for each object type, the types each one
-also reads, and the few exceptions. The **Clone Tenant** wizard’s Connect step
-checks every selected type on both tenants and names any a tenant can’t read.
 
 ## What gets copied
 
@@ -247,6 +238,130 @@ Open `JamfMigrator.xcodeproj` in Xcode 26 or later and build the
 dependency is [JTKit](https://github.com/JordyThery/JTKit), the shared package
 of these apps. Resolving it also downloads Microsoft’s MSAL, which JTKit uses
 for Intune sign-in and which this app doesn’t link or ship.
+
+## Permissions
+
+Permissions are set per tenant: on the API integration in Jamf Account for a
+Jamf Platform API connection, or on the Jamf Pro API role (or the user
+account) for a direct connection. Jamf Migrator only needs them for the object
+types you copy, so every one is optional: a missing permission only blocks the
+types that need it, and the **Clone Tenant** wizard’s Connect step names any
+type a tenant can’t read. The source needs Read; the destination needs Read,
+Create and Update, plus Delete for delete mode and Wipe Tenant. Both tenants
+also need Read on the types a copied type refers to (sites, categories, groups
+and so on), to match them by name.
+
+### Jamf Platform API (Jamf Account)
+
+| Permission | Needed for | Endpoint |
+|---|---|---|
+| Sites — Read, Create, Update, Delete (`sites:read`, `sites:create`, `sites:update`, `sites:delete`) | Optional. Copying sites; most types also read them | `GET proclassic/sites`, `POST …/sites/id/0` |
+| Categories — Read, Create, Update, Delete (`categories:read`, `categories:create`, `categories:update`, `categories:delete`) | Optional. Copying categories; scripts, packages, profiles, apps, printers, policies and patch titles also read them | `GET pro/v1/categories`, `POST pro/v1/categories` |
+| Buildings — Read, Create, Update, Delete (`buildings:read`, `buildings:create`, `buildings:update`, `buildings:delete`) | Optional. Copying buildings; Computer PreStages also read them | `GET pro/v1/buildings`, `POST pro/v1/buildings` |
+| Departments — Read, Create, Update, Delete (`departments:read`, `departments:create`, `departments:update`, `departments:delete`) | Optional. Copying departments; Computer PreStages also read them | `GET pro/v1/departments`, `POST pro/v1/departments` |
+| Network segments — Read, Create, Update, Delete (`network-segments:read`, `network-segments:create`, `network-segments:update`, `network-segments:delete`) | Optional. Copying network segments; policies also read them | `GET proclassic/networksegments`, `POST …/networksegments/id/0` |
+| Device extension attributes — Read, Create, Update, Delete (`extension-attributes:read`, `extension-attributes:create`, `extension-attributes:update`, `extension-attributes:delete`) | Optional. Copying computer and mobile device extension attributes; smart groups and advanced computer searches also read them | `GET pro/v1/computer-extension-attributes`, `GET pro/v1/mobile-device-extension-attributes` |
+| User extension attributes — Read, Create, Update, Delete (`user-extension-attributes:read`, `user-extension-attributes:create`, `user-extension-attributes:update`, `user-extension-attributes:delete`) | Optional. Copying user extension attributes | `GET proclassic/userextensionattributes`, `POST …/userextensionattributes/id/0` |
+| Scripts — Read, Create, Update, Delete (`scripts:read`, `scripts:create`, `scripts:update`, `scripts:delete`) | Optional. Copying scripts; policies also read them | `GET pro/v1/scripts`, `POST pro/v1/scripts` |
+| Packages — Read, Create, Update, Delete (`packages:read`, `packages:create`, `packages:update`, `packages:delete`) | Optional. Copying package records; policies, patch titles and Computer PreStages also read them | `GET pro/v1/packages`, `POST pro/v1/packages` |
+| Distribution points — Read, Create, Update, Delete (`distribution-points:read`, `distribution-points:create`, `distribution-points:update`, `distribution-points:delete`) | Optional. Copying distribution points; Clone Tenant’s Prepare step maps them; policies and Computer PreStages also read them | `GET pro/v1/distribution-points`, `POST pro/v1/distribution-points` |
+| LDAP / cloud IdP — Read, Create, Update, Delete (`ldap-servers:read`, `ldap-servers:create`, `ldap-servers:update`, `ldap-servers:delete`) | Optional. Copying LDAP servers; Jamf group accounts also read them | `GET proclassic/ldapservers`, `POST …/ldapservers/id/0` |
+| Admin account — Read, Create, Update, Delete (`accounts:read`, `accounts:create`, `accounts:update`, `accounts:delete`) | Optional. Copying Jamf Pro user and group accounts; delete mode and Wipe Tenant read them to keep the administrator accounts | `GET pro/v1/accounts`, `GET proclassic/accounts` |
+| Users — Read, Create, Update, Delete (`users:read`, `users:create`, `users:update`, `users:delete`) | Optional. Copying users; user groups also read them | `GET proclassic/users`, `POST …/users/id/0` |
+| User groups — Read, Create, Update, Delete (`user-groups:read`, `user-groups:create`, `user-groups:update`, `user-groups:delete`) | Optional. Copying smart and static user groups; classes also read them | `GET proclassic/usergroups`, `POST …/usergroups/id/0` |
+| Directory bindings — Read, Create, Update, Delete (`directory-bindings:read`, `directory-bindings:create`, `directory-bindings:update`, `directory-bindings:delete`) | Optional. Copying directory bindings | `GET proclassic/directorybindings`, `POST …/directorybindings/id/0` |
+| Software update servers — Read, Create, Update, Delete (`software-update-servers:read`, `software-update-servers:create`, `software-update-servers:update`, `software-update-servers:delete`) | Optional. Copying software update servers | `GET proclassic/softwareupdateservers`, `POST …/softwareupdateservers/id/0` |
+| Device groups — Read, Create, Update, Delete (`device-groups:read`, `device-groups:create`, `device-groups:update`, `device-groups:delete`) | Optional. Copying smart and static computer and mobile device groups; profiles, apps, policies, classes, webhooks, Blueprints and Compliance Benchmarks also read them | `GET pro/v3/computer-groups/smart-groups`, `GET pro/v2/mobile-device-groups/static-groups` |
+| Advanced device searches — Read, Create, Update, Delete (`advanced-device-searches:read`, `advanced-device-searches:create`, `advanced-device-searches:update`, `advanced-device-searches:delete`) | Optional. Copying advanced computer and mobile device searches | `GET proclassic/advancedcomputersearches`, `GET pro/v1/advanced-mobile-device-searches` |
+| Advanced user searches — Read, Create, Update, Delete (`advanced-user-searches:read`, `advanced-user-searches:create`, `advanced-user-searches:update`, `advanced-user-searches:delete`) | Optional. Copying advanced user searches | `GET proclassic/advancedusersearches`, `POST …/advancedusersearches/id/0` |
+| Configuration profiles — Read, Create, Update, Delete (`configuration-profiles:read`, `configuration-profiles:create`, `configuration-profiles:update`, `configuration-profiles:delete`) | Optional. Copying macOS and mobile device configuration profiles; Onboarding and PreStages also read them | `GET proclassic/osxconfigurationprofiles`, `GET proclassic/mobiledeviceconfigurationprofiles` |
+| Apps — Read, Create, Update, Delete (`applications:read`, `applications:create`, `applications:update`, `applications:delete`) | Optional. Copying Mac apps, mobile device apps and App Installers; Onboarding also reads them | `GET proclassic/macapplications`, `GET pro/v1/app-installers/deployments` |
+| eBooks — Read, Create, Update, Delete (`ebooks:read`, `ebooks:create`, `ebooks:update`, `ebooks:delete`) | Optional. Copying eBooks | `GET proclassic/ebooks`, `POST …/ebooks/id/0` |
+| Classes — Read, Create, Update, Delete (`classes:read`, `classes:create`, `classes:update`, `classes:delete`) | Optional. Copying classes | `GET proclassic/classes`, `POST …/classes/id/0` |
+| Restricted software — Read, Create, Update, Delete (`restricted-software:read`, `restricted-software:create`, `restricted-software:update`, `restricted-software:delete`) | Optional. Copying restricted software | `GET proclassic/restrictedsoftware`, `POST …/restrictedsoftware/id/0` |
+| Licensed software — Read, Create, Update, Delete (`licensed-software:read`, `licensed-software:create`, `licensed-software:update`, `licensed-software:delete`) | Optional. Copying licensed software | `GET proclassic/licensedsoftware`, `POST …/licensedsoftware/id/0` |
+| Printers — Read, Create, Update, Delete (`printers:read`, `printers:create`, `printers:update`, `printers:delete`) | Optional. Copying printers; policies also read them | `GET proclassic/printers`, `POST …/printers/id/0` |
+| Dock items — Read, Create, Update, Delete (`dock-items:read`, `dock-items:create`, `dock-items:update`, `dock-items:delete`) | Optional. Copying Dock items; policies also read them | `GET proclassic/dockitems`, `POST …/dockitems/id/0` |
+| Policies — Read, Create, Update, Delete (`policies:read`, `policies:create`, `policies:update`, `policies:delete`) | Optional. Copying policies; Onboarding also reads them | `GET proclassic/policies`, `POST …/policies/id/0` |
+| Patch titles — Read, Create, Update, Delete (`patch-management-software-titles:read`, `patch-management-software-titles:create`, `patch-management-software-titles:update`, `patch-management-software-titles:delete`) | Optional. Copying patch management titles; patch policies also read them | `GET pro/v3/patch-software-title-configurations`, `POST proclassic/patchsoftwaretitles/id/0` |
+| Internal patch sources — Read (`patch-internal-source:read`) | Optional. Subscribing the destination to a new patch title | `GET proclassic/patchinternalsources` |
+| External patch sources — Read (`patch-external-source:read`) | Optional. Subscribing the destination to a new patch title | `GET proclassic/patchexternalsources` |
+| Patch policies — Read, Create, Update, Delete (`patch-policies:read`, `patch-policies:create`, `patch-policies:update`, `patch-policies:delete`) | Optional. Copying patch policies | `GET proclassic/patchpolicies`, `POST …/patchpolicies/softwaretitleconfig/id/…` |
+| Enrollment customization — Read, Create, Update, Delete (`enrollment-customization:read`, `enrollment-customization:create`, `enrollment-customization:update`, `enrollment-customization:delete`) | Optional. Copying enrollment customizations; PreStages also read them | `GET pro/v2/enrollment-customizations`, `POST pro/v2/enrollment-customizations` |
+| PreStage enrollments — Read, Create, Update, Delete (`prestage-enrollments:read`, `prestage-enrollments:create`, `prestage-enrollments:update`, `prestage-enrollments:delete`) | Optional. Copying computer and mobile device PreStages | `GET pro/v3/computer-prestages`, `GET pro/v3/mobile-device-prestages` |
+| Automated Device Enrollment connection — Read (`device-enrollment-program-instances:read`) | Optional. Clone Tenant’s Prepare step, mapping ADE instances | `GET pro/v1/device-enrollments` |
+| Blueprints — Read, Create, Update, Delete, Deploy (`blueprints:read`, `blueprints:create`, `blueprints:update`, `blueprints:delete`, `blueprints:deploy`) | Optional. Copying Blueprints; Deploy when the Blueprint is deployed on the source | `GET blueprints/v1/blueprints`, `POST …/blueprints/{id}/deploy` |
+| Compliance Benchmarks — Read, Create, Delete (`compliance-benchmarks:read`, `compliance-benchmarks:create`, `compliance-benchmarks:delete`) | Optional. Copying Compliance Benchmarks; Delete also to replace a changed one | `GET compliance-benchmarks/v1/benchmarks`, `POST compliance-benchmarks/v1/benchmarks` |
+| Webhooks — Read, Create, Update, Delete (`webhooks:read`, `webhooks:create`, `webhooks:update`, `webhooks:delete`) | Optional. Copying webhooks | `GET proclassic/webhooks`, `POST …/webhooks/id/0` |
+| Device check-in configuration — Read, Update (`computer-check-in:read`, `computer-check-in:update`) | Optional. Copying check-in settings | `GET pro/v3/check-in`, `PUT pro/v3/check-in` |
+| Device inventory collection settings — Read, Update (`computer-inventory-collection-settings:read`, `computer-inventory-collection-settings:update`) | Optional. Copying inventory collection settings | `GET pro/v2/computer-inventory-collection-settings`, `PATCH …` |
+| SMTP — Read, Update (`smtp-server:read`, `smtp-server:update`) | Optional. Copying the SMTP server | `GET pro/v2/smtp-server`, `PUT pro/v2/smtp-server` |
+| Self Service configuration — Read, Update (`self-service:read`, `self-service:update`) | Optional. Copying Self Service settings; Jamf’s permissions map says listing categories also needs Read | `GET pro/v1/self-service/settings`, `PUT …` |
+| Re-enrollment settings — Read, Update (`re-enrollment:read`, `re-enrollment:update`) | Optional. Copying re-enrollment settings | `GET pro/v1/reenrollment`, `PUT pro/v1/reenrollment` |
+| Local Admin Passwords (LAPS) — Update (`local-admin-passwords:update`) | Optional. Copying LAPS settings; Jamf asks for Update also to read them | `GET pro/v2/local-admin-password/settings`, `PUT …` |
+| Onboarding configuration — Read, Update (`onboarding:read`, `onboarding:update`) | Optional. Copying Onboarding | `GET pro/v1/onboarding`, `PUT pro/v1/onboarding` |
+| Single Sign-On — Read, Update (`sso-settings:read`, `sso-settings:update`) | Optional. Copying single sign-on settings | `GET pro/v3/sso`, `PUT pro/v3/sso` |
+
+### Jamf Pro (direct connection)
+
+| Permission | Needed for | Endpoint |
+|---|---|---|
+| Read Sites, Create Sites, Update Sites, Delete Sites | Optional. Copying sites; most types also read them | `GET JSSResource/sites`, `POST …/sites/id/0` |
+| Read Categories, Create Categories, Update Categories, Delete Categories | Optional. Copying categories; scripts, packages, profiles, apps, printers, policies and patch titles also read them | `GET api/v1/categories`, `POST api/v1/categories` |
+| Read Buildings, Create Buildings, Update Buildings, Delete Buildings | Optional. Copying buildings; Computer PreStages also read them | `GET api/v1/buildings`, `POST api/v1/buildings` |
+| Read Departments, Create Departments, Update Departments, Delete Departments | Optional. Copying departments; Computer PreStages also read them | `GET api/v1/departments`, `POST api/v1/departments` |
+| Read Network Segments, Create Network Segments, Update Network Segments, Delete Network Segments | Optional. Copying network segments; policies also read them | `GET JSSResource/networksegments`, `POST …/networksegments/id/0` |
+| Read Computer Extension Attributes, Create Computer Extension Attributes, Update Computer Extension Attributes, Delete Computer Extension Attributes | Optional. Copying computer extension attributes; smart computer groups and advanced computer searches also read them | `GET api/v1/computer-extension-attributes`, `POST …` |
+| Read Mobile Device Extension Attributes, Create Mobile Device Extension Attributes, Update Mobile Device Extension Attributes, Delete Mobile Device Extension Attributes | Optional. Copying mobile device extension attributes; smart mobile device groups also read them | `GET api/v1/mobile-device-extension-attributes`, `POST …` |
+| Read User Extension Attributes, Create User Extension Attributes, Update User Extension Attributes, Delete User Extension Attributes | Optional. Copying user extension attributes | `GET JSSResource/userextensionattributes`, `POST …/id/0` |
+| Read Scripts, Create Scripts, Update Scripts, Delete Scripts | Optional. Copying scripts; policies also read them | `GET api/v1/scripts`, `POST api/v1/scripts` |
+| Read Packages, Create Packages, Update Packages, Delete Packages | Optional. Copying package records; policies, patch titles and Computer PreStages also read them | `GET api/v1/packages`, `POST api/v1/packages` |
+| Read Distribution Points, Create Distribution Points, Update Distribution Points, Delete Distribution Points | Optional. Copying distribution points (Update also needs Read); Clone Tenant’s Prepare step maps them | `GET api/v1/distribution-points`, `POST api/v1/distribution-points` |
+| Read LDAP Servers, Create LDAP Servers, Update LDAP Servers, Delete LDAP Servers | Optional. Copying LDAP servers; Jamf group accounts also read them | `GET JSSResource/ldapservers`, `POST …/ldapservers/id/0` |
+| Read Accounts, Create Accounts, Update Accounts, Delete Accounts | Optional. Copying Jamf Pro user and group accounts; delete mode and Wipe Tenant read them to keep the administrator accounts | `GET api/v1/accounts`, `GET JSSResource/accounts` |
+| Read User, Create User, Update User, Delete User | Optional. Copying users; user groups also read them | `GET JSSResource/users`, `POST …/users/id/0` |
+| Read Smart User Groups, Create Smart User Groups, Update Smart User Groups, Delete Smart User Groups | Optional. Copying user groups (with the static ones); classes also read them | `GET JSSResource/usergroups`, `POST …/usergroups/id/0` |
+| Read Static User Groups, Create Static User Groups, Update Static User Groups, Delete Static User Groups | Optional. Copying user groups (with the smart ones); classes also read them | `GET JSSResource/usergroups`, `POST …/usergroups/id/0` |
+| Read Directory Bindings, Create Directory Bindings, Update Directory Bindings, Delete Directory Bindings | Optional. Copying directory bindings | `GET JSSResource/directorybindings`, `POST …/id/0` |
+| Read Software Update Servers, Create Software Update Servers, Update Software Update Servers, Delete Software Update Servers | Optional. Copying software update servers | `GET JSSResource/softwareupdateservers`, `POST …/id/0` |
+| Read Smart Computer Groups, Create Smart Computer Groups, Update Smart Computer Groups, Delete Smart Computer Groups | Optional. Copying smart computer groups; profiles, Mac apps, policies and webhooks also read them | `GET api/v3/computer-groups/smart-groups`, `POST …` |
+| Read Static Computer Groups, Create Static Computer Groups, Update Static Computer Groups, Delete Static Computer Groups | Optional. Copying static computer groups; profiles, Mac apps, policies and webhooks also read them | `GET api/v3/computer-groups/static-groups`, `POST …` |
+| Read Smart Mobile Device Groups, Create Smart Mobile Device Groups, Update Smart Mobile Device Groups, Delete Smart Mobile Device Groups | Optional. Copying smart mobile device groups; profiles and apps also read them | `GET api/v2/mobile-device-groups/smart-groups`, `POST …` |
+| Read Static Mobile Device Groups, Create Static Mobile Device Groups, Update Static Mobile Device Groups, Delete Static Mobile Device Groups | Optional. Copying static mobile device groups; profiles, apps and classes also read them | `GET api/v2/mobile-device-groups/static-groups`, `POST …` |
+| Read Advanced Computer Searches, Create Advanced Computer Searches, Update Advanced Computer Searches, Delete Advanced Computer Searches | Optional. Copying advanced computer searches | `GET JSSResource/advancedcomputersearches`, `POST …/id/0` |
+| Read Advanced Mobile Device Searches, Create Advanced Mobile Device Searches, Update Advanced Mobile Device Searches, Delete Advanced Mobile Device Searches | Optional. Copying advanced mobile device searches | `GET api/v1/advanced-mobile-device-searches`, `POST …` |
+| Read Advanced User Searches, Create Advanced User Searches, Update Advanced User Searches, Delete Advanced User Searches | Optional. Copying advanced user searches | `GET JSSResource/advancedusersearches`, `POST …/id/0` |
+| Read macOS Configuration Profiles, Create macOS Configuration Profiles, Update macOS Configuration Profiles, Delete macOS Configuration Profiles | Optional. Copying macOS configuration profiles; Onboarding and Computer PreStages also read them | `GET JSSResource/osxconfigurationprofiles`, `POST …/id/0` |
+| Read iOS Configuration Profiles, Create iOS Configuration Profiles, Update iOS Configuration Profiles, Delete iOS Configuration Profiles | Optional. Copying mobile device configuration profiles; Mobile device PreStages also read them | `GET JSSResource/mobiledeviceconfigurationprofiles`, `POST …/id/0` |
+| Read Mac Applications, Create Mac Applications, Update Mac Applications, Delete Mac Applications | Optional. Copying Mac apps and App Installers; Onboarding also reads them | `GET JSSResource/macapplications`, `GET api/v1/app-installers/deployments` |
+| Read Mobile Device Applications, Create Mobile Device Applications, Update Mobile Device Applications, Delete Mobile Device Applications | Optional. Copying mobile device apps | `GET JSSResource/mobiledeviceapplications`, `POST …/id/0` |
+| Read eBooks, Create eBooks, Update eBooks, Delete eBooks | Optional. Copying eBooks | `GET JSSResource/ebooks`, `POST …/ebooks/id/0` |
+| Read Classes, Create Classes, Update Classes, Delete Classes | Optional. Copying classes | `GET JSSResource/classes`, `POST …/classes/id/0` |
+| Read Restricted Software, Create Restricted Software, Update Restricted Software, Delete Restricted Software | Optional. Copying restricted software | `GET JSSResource/restrictedsoftware`, `POST …/id/0` |
+| Read Licensed Software, Create Licensed Software, Update Licensed Software, Delete Licensed Software | Optional. Copying licensed software | `GET JSSResource/licensedsoftware`, `POST …/id/0` |
+| View License Serial Numbers | Optional. On the source, so licensed software keeps its serial numbers | `GET JSSResource/licensedsoftware/id/…` |
+| Read Printers, Create Printers, Update Printers, Delete Printers | Optional. Copying printers; policies also read them | `GET JSSResource/printers`, `POST …/printers/id/0` |
+| Read Dock Items, Create Dock Items, Update Dock Items, Delete Dock Items | Optional. Copying Dock items; policies also read them | `GET JSSResource/dockitems`, `POST …/dockitems/id/0` |
+| Read Policies, Create Policies, Update Policies, Delete Policies | Optional. Copying policies; Onboarding also reads them | `GET JSSResource/policies`, `POST …/policies/id/0` |
+| Read Patch Management Software Titles, Create Patch Management Software Titles, Update Patch Management Software Titles, Delete Patch Management Software Titles | Optional. Copying patch management titles; patch policies also read them | `GET api/v3/patch-software-title-configurations`, `POST JSSResource/patchsoftwaretitles/id/0` |
+| Read Patch Internal Source, Read Patch External Source | Optional. Subscribing the destination to a new patch title | `GET JSSResource/patchinternalsources`, `GET JSSResource/patchexternalsources` |
+| Read Patch Policies, Create Patch Policies, Update Patch Policies, Delete Patch Policies | Optional. Copying patch policies | `GET JSSResource/patchpolicies`, `POST …/patchpolicies/softwaretitleconfig/id/…` |
+| Read Enrollment Customizations, Create Enrollment Customizations, Update Enrollment Customizations, Delete Enrollment Customizations | Optional. Copying enrollment customizations (Delete also needs Read); PreStages also read them | `GET api/v2/enrollment-customizations`, `POST …` |
+| Read Computer PreStage Enrollments, Create Computer PreStage Enrollments, Update Computer PreStage Enrollments, Delete Computer PreStage Enrollments | Optional. Copying Computer PreStages | `GET api/v3/computer-prestages`, `POST api/v3/computer-prestages` |
+| Read Mobile Device PreStage Enrollments, Create Mobile Device PreStage Enrollments, Update Mobile Device PreStage Enrollments, Delete Mobile Device PreStage Enrollments | Optional. Copying Mobile device PreStages | `GET api/v3/mobile-device-prestages`, `POST api/v3/mobile-device-prestages` |
+| Read Device Enrollment Program Instances | Optional. Clone Tenant’s Prepare step, mapping ADE instances | `GET api/v1/device-enrollments` |
+| Read Webhooks, Create Webhooks, Update Webhooks, Delete Webhooks | Optional. Copying webhooks | `GET JSSResource/webhooks`, `POST …/webhooks/id/0` |
+| Read Computer Check-In, Update Computer Check-In | Optional. Copying check-in settings | `GET api/v3/check-in`, `PUT api/v3/check-in` |
+| Read Computer Inventory Collection Settings, Update Computer Inventory Collection Settings | Optional. Copying inventory collection settings | `GET api/v2/computer-inventory-collection-settings`, `PATCH …` |
+| Read SMTP Server, Update SMTP Server | Optional. Copying the SMTP server | `GET api/v2/smtp-server`, `PUT api/v2/smtp-server` |
+| Read Self Service, Update Self Service | Optional. Copying Self Service settings | `GET api/v1/self-service/settings`, `PUT …` |
+| Read Re-enrollment, Update Re-enrollment | Optional. Copying re-enrollment settings | `GET api/v1/reenrollment`, `PUT api/v1/reenrollment` |
+| Update Local Admin Password Settings, Read User-Initiated Enrollment | Optional. Copying LAPS settings; Jamf asks for both also to read them | `GET api/v2/local-admin-password/settings`, `PUT …` |
+| Read Onboarding Configuration, Update Onboarding Configuration | Optional. Copying Onboarding | `GET api/v1/onboarding`, `PUT api/v1/onboarding` |
+| Read SSO Settings, Update SSO Settings | Optional. Copying single sign-on settings | `GET api/v3/sso`, `PUT api/v3/sso` |
+
+Full detail per object type, with the types each one also reads and the
+exceptions: [docs/permissions.md](docs/permissions.md).
 
 ## Credits
 

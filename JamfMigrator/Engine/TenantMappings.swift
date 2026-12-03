@@ -50,14 +50,16 @@ enum MappingCatalog {
         try await client.platformGroups().map { ObjectRef(id: $0.id, name: $0.name) }
     }
 
+    /// The ADE instances list (/pro/v1/device-enrollments), read only.
+    static let adeInstancesType = ObjectType(key: "deviceenrollments", displayName: "ADE instances", step: 0,
+                                             api: .pro(version: 1, resource: "device-enrollments"),
+                                             listShape: .proPaginated,
+                                             access: ObjectAccess(capability: "device-enrollment-program-instances",
+                                                                  read: [.readDeviceEnrollmentProgramInstances]))
+
     /// The tenant's ADE instances (/pro/v1/device-enrollments).
     static func adeInstances(on client: JamfPlatform.Client) async throws -> [ObjectRef] {
-        let type = ObjectType(key: "deviceenrollments", displayName: "ADE instances", step: 0,
-                              api: .pro(version: 1, resource: "device-enrollments"),
-                              listShape: .proPaginated,
-                              access: ObjectAccess(capability: "device-enrollment-program-instances",
-                                                   read: [.readDeviceEnrollmentProgramInstances]))
-        return try await ObjectLister.list(type, on: client)
+        try await ObjectLister.list(adeInstancesType, on: client)
     }
 
     /// The tenant's distribution points (/pro/v1/distribution-points).

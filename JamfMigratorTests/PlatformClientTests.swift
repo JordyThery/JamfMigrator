@@ -54,14 +54,16 @@ struct PlatformClientTests {
         #expect(request.value(forHTTPHeaderField: "Accept") == "application/json")
     }
 
-    /// JTKit's User-Agent, the same text the app sent itself before.
+    /// JTKit's User-Agent, in the form Jamf's application header guidelines
+    /// ask for: the app's name (its bundle name, "Jamf Migrator", with the
+    /// space percent-encoded) and version, then JTKit's.
     @Test func requestsSayWhichAppSentThem() async throws {
         let harness = Harness { _ in MockHTTP.Reply(status: 200, data: Data("{}".utf8)) }
         _ = try await harness.client.send(.get, "pro/v1/sites")
 
         let request = try #require(harness.apiRequests.value.first)
         let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0"
-        #expect(request.value(forHTTPHeaderField: "User-Agent") == "JamfMigrator/\(version)")
+        #expect(request.value(forHTTPHeaderField: "User-Agent") == "Jamf%20Migrator/\(version) JTKit/\(JTKit.version)")
     }
 
     @Test func classicRequestsSpeakXML() async throws {

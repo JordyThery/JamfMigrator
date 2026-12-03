@@ -473,15 +473,19 @@ actor MigrationEngine {
         return id
     }
 
+    /// The patch source lists a new patch title's subscription reads on the
+    /// destination, with the Jamf Pro privilege and Jamf Account permission
+    /// each needs.
+    static let patchSourceLists: [(path: String, container: String, privilege: JamfPro.Privilege, permission: String)] = [
+        ("proclassic/patchinternalsources", "patch_internal_sources", .readPatchInternalSource, "patch-internal-source:read"),
+        ("proclassic/patchexternalsources", "patch_external_sources", .readPatchExternalSource, "patch-external-source:read"),
+    ]
+
     /// The destination's id for a patch source, internal (Jamf) or external,
     /// matched by name.
     private func patchSourceId(named name: String) async throws -> String {
         if let cached = patchSourceIds[name] { return cached }
-        let sources: [(path: String, container: String, privilege: JamfPro.Privilege)] = [
-            ("proclassic/patchinternalsources", "patch_internal_sources", .readPatchInternalSource),
-            ("proclassic/patchexternalsources", "patch_external_sources", .readPatchExternalSource),
-        ]
-        for (path, container, privilege) in sources {
+        for (path, container, privilege, _) in Self.patchSourceLists {
             let response = try await dest.send(.get, path, accept: "application/json", privileges: [privilege])
             let root = try JSONSerialization.jsonObject(with: response.data) as? [String: Any] ?? [:]
             for entry in root[container] as? [[String: Any]] ?? [] {
