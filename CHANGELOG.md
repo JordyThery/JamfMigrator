@@ -2,7 +2,7 @@
 
 ## 1.4.0 — 2026-12-03
 
-- Preview, Verify, Wipe Tenant’s backup and Clone Tenant’s connection check can be stopped with Stop, next to their progress. They only read, so stopping changes nothing; Preview Again, Verify Again or Back Up again starts over. A stopped backup is removed, so Wipe Tenant still asks for a complete one.
+- Preview, Verify, Wipe Tenant’s backup and Clone Tenant’s connection check can be stopped with Stop (⌘.), next to their progress or at the bottom of the wizard. They only read, so stopping writes nothing to the tenants; Preview Again, Verify Again or a new backup starts over. A stopped backup is removed, so Wipe Tenant still asks for a complete one.
 - Clone Tenant and Wipe Tenant can be closed while they read; closing stops the reading. Close stays off only while a run writes.
 - After a run that carried out its whole plan, the window says “Run Finished” with the counts, instead of “No Preview Yet”. Show Results, or Migration › Show Last Run Results, opens the run’s results again, and Preview Again plans the next run.
 - When Run is off, the reason now also shows at the top of the object list, next to the objects it is about.

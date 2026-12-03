@@ -121,7 +121,7 @@ API roles and clients, and package files below.
    **Protected** so it can never be wiped).
 2. Pick Source and Destination in the sidebar, choose object types (Check All
    / Uncheck All), then click **Preview** (⇧⌘P). Preview only reads, so
-   **Stop** next to its progress ends it at once; **Preview Again** starts over.
+   **Stop** (⌘.) next to its progress ends it at once; **Preview Again** starts over.
 3. Review the plan. Preview opens on a **Summary** page: totals per outcome,
    and every planned type with its counts (the sidebar shows them too).
    Select a type to see its objects with their checkboxes, and an object to see
@@ -139,7 +139,7 @@ API roles and clients, and package files below.
    bottom of the window.
 5. After a run that carried out its whole plan, the window says **Run
    Finished** with the counts. **Show Results** (or **Migration › Show Last
-   Run Results**) opens the run's results again, read only; **Preview Again**
+   Run Results**) opens the run’s results again, read-only; **Preview Again**
    plans the next run.
 
 ![The Run confirmation: copy to the destination tenant, with the counts to create, update, leave unchanged and blocked, and a Copy 2 Changes button](docs/screenshot-confirm.png)
@@ -157,7 +157,7 @@ The toolbar’s **Clone Tenant** button runs the guided flow: Connect (checks
 both tenants and their permissions) → Prepare (manual checklist, ADE and
 distribution point mapping, secrets) → Preview → Run → **Verify**, which plans
 again and shows that a second run would write nothing. The connection check,
-Preview and Verify only read: **Stop** in the wizard's footer ends them, and
+Preview and Verify only read: **Stop** at the bottom of the wizard ends them, and
 **Close** stops them too. Close is off only while a run writes.
 
 ### Delete mode and Wipe Tenant
