@@ -364,11 +364,24 @@ final class AppState {
         didSet { if plan?.id != oldValue?.id { planTenantKey = plan == nil ? nil : tenantPairKey } }
     }
     var isPlanning = false
+    /// What `isPlanning` is for: a Preview, or Clone Tenant's connection check.
+    @ObservationIgnored private var planningIsPreview = false
     var planningStatus = ""
     /// Which selected type the planner is on (1-based) and how many there
     /// are, for the progress view; 0 while the tenants are being checked.
     var planningStep = 0
     var planningTotal = 0
+
+    /// Set by Stop: the long reads (Preview, the connection check, Verify,
+    /// Backup) only read, so stopping one can't harm anything. The screen
+    /// says it stopped and offers to start again; the next start clears it.
+    var previewStopped = false
+    var connectionCheckStopped = false
+    var verifyStopped = false
+    var backupStopped = false
+    /// Counts the long reads, so a stopped (or replaced) one's late
+    /// progress and result are dropped.
+    @ObservationIgnored private var readGeneration = 0
 
     /// Sidebar selection that shows the plan summary instead of one type.
     static let summaryKey = "summary"
@@ -391,6 +404,18 @@ final class AppState {
     /// the same wizards as the toolbar buttons.
     var cloneRequested = false
     var wipeRequested = false
+    /// Set by Run Finished's Show Results and Migration › Show Last Run
+    /// Results; ContentView opens the run sheet on the last report.
+    var showResultsRequested = false
+
+    /// The last run's report once its plan is done (a finished run clears
+    /// the plan, so nothing can run from it): kept after the run sheet
+    /// closes, for the tenants and mode it ran with. Nil while there is a
+    /// plan, a Preview or a run.
+    var lastRunResults: RunReport? {
+        guard plan == nil, !isPlanning, !isRunning, let report, lastRunTenantKey == tenantPairKey else { return nil }
+        return report
+    }
 
     /// Whether Clone Tenant can open: copy mode, both tenants, no run.
     var canClone: Bool { mode == .copy && sourceTenant != nil && destTenant != nil && !isRunning }
@@ -406,10 +431,24 @@ final class AppState {
             invalidatesAfterRun = true
             return
         }
-        if isPlanning {
-            runTask?.cancel()
+        // a long read is for the old tenants: dropped, not shown as stopped
+        if isPlanning || isVerifying || isBackingUp {
+            readGeneration += 1
+            if isPlanning { runTask?.cancel() }
+            verifyTask?.cancel()
+            if let exporter = activeExporter { Task { await exporter.cancel() } }
+            backupTask?.cancel()
             isPlanning = false
+            isVerifying = false
+            isBackingUp = false
+            activeExporter = nil
+            activeBackupRoot = nil
+            planningStatus = ""
         }
+        previewStopped = false
+        connectionCheckStopped = false
+        verifyStopped = false
+        backupStopped = false
         plan = nil
         preflight = nil
         report = nil
@@ -474,9 +513,13 @@ final class AppState {
     var isBackingUp = false
     var backupResult: BackupResult?
     private var activeExporter: TenantExporter?
+    private var backupTask: Task<Void, Never>?
+    /// The folder the backup in progress writes to.
+    @ObservationIgnored private(set) var activeBackupRoot: URL?
 
     var isVerifying = false
     var verifyReport: VerifyReport?
+    private var verifyTask: Task<Void, Never>?
 
     private var runTask: Task<Void, Never>?
     private var activeMigration: MigrationEngine?
@@ -719,7 +762,11 @@ final class AppState {
         guard canPreview, let destTenant, let secrets = readServiceSecrets() else { return }
         runTask?.cancel()
         let dest = tenantStore.client(for: destTenant)
+        readGeneration += 1
+        let generation = readGeneration
         isPlanning = true
+        planningIsPreview = true
+        previewStopped = false
         plan = nil
         report = nil
         // Wipe's backup belongs to one Preview: a new one needs a new backup
@@ -748,7 +795,7 @@ final class AppState {
             // the planner reports each type as it starts on it
             let progress: @Sendable (String) -> Void = { name in
                 Task { @MainActor [weak self] in
-                    guard let self else { return }
+                    guard let self, self.readGeneration == generation else { return }
                     self.planningStatus = name
                     self.planningStep = min(self.planningStep + 1, self.planningTotal)
                 }
@@ -756,7 +803,7 @@ final class AppState {
             if mode == .delete {
                 let planner = MigrationPlanner(source: dest, dest: dest, secrets: secrets, mappings: mappings, progress: progress)
                 let plan = await planner.planDeletion(typeKeys: typeKeys, signedInUsername: signedInUsername)
-                guard !Task.isCancelled, self.mode == mode else { return }
+                guard !Task.isCancelled, self.readGeneration == generation, self.mode == mode else { return }
                 guard self.tenantPairKey == tenantKey else { return self.dropPreview() }
                 self.adopt(plan)
             } else if let sourceTenant {
@@ -766,7 +813,7 @@ final class AppState {
                                                destinationVersion: preflight.destination.version,
                                                signedInUsername: signedInUsername, progress: progress)
                 let plan = await planner.plan(typeKeys: typeKeys)
-                guard !Task.isCancelled, self.mode == mode else { return }
+                guard !Task.isCancelled, self.readGeneration == generation, self.mode == mode else { return }
                 guard self.tenantPairKey == tenantKey else { return self.dropPreview() }
                 self.preflight = preflight
                 self.adopt(plan)
@@ -778,6 +825,39 @@ final class AppState {
             self.selectedObjectID = nil
         }
     }
+
+    /// Stop for Preview and Clone Tenant's connection check. Both only read,
+    /// so nothing needs undoing; the task's own cancellation path returns
+    /// without touching the state, so this resets it.
+    func stopPlanning() {
+        guard isPlanning, !isRunning else { return }
+        readGeneration += 1
+        runTask?.cancel()
+        runTask = nil
+        isPlanning = false
+        planningStatus = ""
+        planningStep = 0
+        planningTotal = 0
+        if planningIsPreview {
+            planInputs = nil
+            previewStopped = true
+            Self.announce("Preview stopped. Nothing was changed.")
+        } else {
+            preflight = nil
+            connectionCheckStopped = true
+            Self.announce("Connection check stopped.")
+        }
+    }
+
+    /// Stops whichever read is going (Clone Tenant's and Wipe Tenant's Close).
+    func stopReading() {
+        stopPlanning()
+        stopVerify()
+        stopBackup()
+    }
+
+    /// Whether a Preview, connection check, Verify or Backup is going.
+    var isReading: Bool { isPlanning || isVerifying || isBackingUp }
 
     /// A Preview whose tenants were edited while it read them: its plan is
     /// for the old connection, so it isn't shown.
@@ -1110,11 +1190,15 @@ final class AppState {
         let dest = tenantStore.client(for: destTenant)
         let typeKeys = selectedTypeKeys
         let tenantKey = tenantPairKey
+        readGeneration += 1
+        let generation = readGeneration
         isPlanning = true
+        planningIsPreview = false
+        connectionCheckStopped = false
         preflight = nil
         runTask = Task { [weak self] in
             let report = await Preflight.run(source: source, dest: dest, typeKeys: typeKeys)
-            guard let self, !Task.isCancelled else { return }
+            guard let self, !Task.isCancelled, self.readGeneration == generation else { return }
             self.isPlanning = false
             guard self.tenantPairKey == tenantKey else { return }
             self.preflight = report
@@ -1212,7 +1296,10 @@ final class AppState {
     func backup() {
         guard let destTenant, !isBackingUp else { return }
         isBackingUp = true
+        backupStopped = false
         backupResult = nil
+        readGeneration += 1
+        let generation = readGeneration
         let formatter = DateFormatter()
         formatter.dateFormat = "yyyyMMdd-HHmmss"
         let root = dataDirectory
@@ -1222,17 +1309,25 @@ final class AppState {
         let typeKeys = previewTypeKeys
         startProgress(of: typeKeys, status: "Starting")
         let exporter = TenantExporter(client: tenantStore.client(for: destTenant)) { name in
-            Task { @MainActor [weak self] in self?.stepProgress(name) }
+            Task { @MainActor [weak self] in self?.stepProgress(name, generation: generation) }
         }
         activeExporter = exporter
+        activeBackupRoot = root
         let planId = plan?.id
-        Task { [weak self] in
+        backupTask = Task { [weak self] in
             var result = await exporter.backup(typeKeys: typeKeys, to: root)
             result.planId = planId
             guard let self else { return }
+            guard self.readGeneration == generation else {
+                // stopped: a part of a backup is no backup, so its files go,
+                // unless a new backup writes to the same folder
+                if self.activeBackupRoot != root { try? FileManager.default.removeItem(at: root) }
+                return
+            }
             self.backupResult = result
             self.isBackingUp = false
             self.activeExporter = nil
+            self.activeBackupRoot = nil
             Self.announce(result.isComplete
                           ? "Backup complete: \(Plural.count(result.totalObjects, "object"))."
                           : "The backup didn’t complete.", urgent: !result.isComplete)
@@ -1245,7 +1340,10 @@ final class AppState {
     func verify() -> Bool {
         guard let sourceTenant, let destTenant, !isVerifying, let secrets = readServiceSecrets() else { return false }
         isVerifying = true
+        verifyStopped = false
         verifyReport = nil
+        readGeneration += 1
+        let generation = readGeneration
         let source = tenantStore.client(for: sourceTenant)
         let dest = tenantStore.client(for: destTenant)
         // after a run on these tenants: what it carried out; otherwise the selection
@@ -1255,20 +1353,50 @@ final class AppState {
         let mappings = mappings
         startProgress(of: typeKeys, status: "Starting")
         let progress: @Sendable (String) -> Void = { [weak self] name in
-            Task { @MainActor [weak self] in self?.stepProgress(name) }
+            Task { @MainActor [weak self] in self?.stepProgress(name, generation: generation) }
         }
-        Task { [weak self] in
+        verifyTask = Task { [weak self] in
             let report = await Verifier.verify(source: source, dest: dest,
                                                typeKeys: typeKeys, excluding: excluding,
                                                secrets: secrets, mappings: mappings,
                                                signedInUsername: destTenant.usesGateway ? nil : destTenant.username,
                                                progress: progress)
-            guard let self else { return }
+            guard let self, !Task.isCancelled, self.readGeneration == generation else { return }
             self.verifyReport = report
             self.isVerifying = false
             Self.announce(report.summaryLine, urgent: !report.isClean)
         }
         return true
+    }
+
+    /// Stop for Verify: it only reads. No result is shown; Verify starts again.
+    func stopVerify() {
+        guard isVerifying else { return }
+        readGeneration += 1
+        verifyTask?.cancel()
+        verifyTask = nil
+        isVerifying = false
+        verifyReport = nil
+        planningStatus = ""
+        verifyStopped = true
+        Self.announce("Verify stopped.")
+    }
+
+    /// Stop for Backup: a stopped backup leaves no backup (its files are
+    /// removed), so Wipe's backup gate stays closed.
+    func stopBackup() {
+        guard isBackingUp else { return }
+        readGeneration += 1
+        if let exporter = activeExporter { Task { await exporter.cancel() } }
+        backupTask?.cancel()
+        backupTask = nil
+        isBackingUp = false
+        activeExporter = nil
+        activeBackupRoot = nil
+        backupResult = nil
+        planningStatus = ""
+        backupStopped = true
+        Self.announce("Backup stopped. No backup was kept.")
     }
 
     /// Verify and Backup count the types as Preview does: "type n of m".
@@ -1278,7 +1406,8 @@ final class AppState {
         planningStatus = status
     }
 
-    private func stepProgress(_ name: String) {
+    private func stepProgress(_ name: String, generation: Int) {
+        guard readGeneration == generation else { return }
         planningStatus = name
         planningStep = min(planningStep + 1, planningTotal)
     }

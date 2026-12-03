@@ -237,7 +237,7 @@ struct NotDoneRow: View {
     }
 }
 
-private struct ReportSummary: View {
+struct ReportSummary: View {
     let report: RunReport
     let mode: RunMode
 
@@ -249,7 +249,7 @@ private struct ReportSummary: View {
                     HStack {
                         Text(ObjectRegistry.type(typeKey)?.displayName ?? typeKey)
                         Spacer()
-                        Text(summary(for: entries))
+                        Text(Self.summary(for: entries))
                             .font(.caption.monospacedDigit())
                             .foregroundStyle(.secondary)
                     }
@@ -292,7 +292,8 @@ private struct ReportSummary: View {
         return seen
     }
 
-    private func summary(for entries: [RunReportEntry]) -> String {
+    /// "3 created, 1 updated, 12 unchanged"; "Nothing to do" when empty.
+    static func summary(for entries: [RunReportEntry]) -> String {
         var created = 0, updated = 0, unchanged = 0, deleted = 0, failed = 0, blocked = 0
         for entry in entries {
             switch entry.status {

@@ -35,10 +35,14 @@ struct ContentView: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .tourAnchor(TourAnchorID.plan)
         } detail: {
+            // the diff's three columns stay readable
             InspectorView()
+                .navigationSplitViewColumnWidth(min: 360, ideal: 480)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .tourAnchor(TourAnchorID.inspector)
         }
+        // the three columns' minimums (240 + 320 + 360) and their dividers fit
+        .frame(minWidth: Self.minimumWidth)
         .guidedTour(appState.tour)
         .safeAreaInset(edge: .top, spacing: 0) {
             if appState.mode == .delete {
@@ -46,18 +50,14 @@ struct ContentView: View {
             }
         }
         .safeAreaInset(edge: .bottom, spacing: 0) {
-            // why Run is off although there is a plan
-            if !appState.isRunning, !appState.isPlanning, let reason = appState.runBlockedReason {
-                Label(reason, systemImage: "exclamationmark.triangle.fill")
-                    .symbolRenderingMode(.multicolor)
-                    .font(.callout)
-                    .padding(8)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(.bar)
-            }
+            // why Run is off although there is a plan; also at the top of
+            // the object list (ObjectListView)
+            RunBlockedNotice()
+                .background(.bar)
         }
         .toolbar {
-            ToolbarItemGroup {
+            // the mode changes what every other control does: its own item
+            ToolbarItem {
                 Picker("Mode", selection: $appState.mode) {
                     Label("Copy", systemImage: "doc.on.doc").tag(RunMode.copy)
                     Label("Delete", systemImage: "trash").tag(RunMode.delete)
@@ -65,7 +65,11 @@ struct ContentView: View {
                 .pickerStyle(.segmented)
                 .disabled(!appState.canChangeTenants)
                 .help("Delete mode stays on for the session (⌘D). The app always launches in Copy mode.")
+            }
 
+            ToolbarSpacer(.fixed)
+
+            ToolbarItemGroup {
                 if appState.mode == .copy {
                     Button("Clone Tenant", systemImage: "wand.and.stars") {
                         showCloneWizard = true
@@ -86,7 +90,10 @@ struct ContentView: View {
                 }
                 .disabled(!appState.canPreview)
                 .help("Dry run: read both tenants and show what would change.")
+            }
 
+            // last, and the only prominent item
+            ToolbarItem {
                 Button("Run", systemImage: appState.mode == .delete ? "trash.fill" : "play.fill") {
                     showRunConfirmation = true
                 }
@@ -102,6 +109,7 @@ struct ContentView: View {
         .onChange(of: appState.cloneRequested) { takeMenuRequests() }
         .onChange(of: appState.wipeRequested) { takeMenuRequests() }
         .onChange(of: appState.runRequested) { takeMenuRequests() }
+        .onChange(of: appState.showResultsRequested) { takeMenuRequests() }
         // a menu command chosen while the window was closed opens it first
         .onAppear {
             appState.undoManager = undoManager
@@ -168,11 +176,35 @@ struct ContentView: View {
             appState.runRequested = false
             if appState.canRun { showRunConfirmation = true }
         }
+        if appState.showResultsRequested {
+            appState.showResultsRequested = false
+            // the run sheet, read-only: the plan is done, so nothing can run from it
+            if appState.lastRunResults != nil { showRunSheet = true }
+        }
     }
+
+    /// The window's minimum width: the three columns' minimums and the dividers.
+    static let minimumWidth: CGFloat = 240 + 320 + 360 + 20
 
     private var runConfirmationTitle: String { appState.runConfirmationTitle }
 
     private var runConfirmationMessage: String { appState.runConfirmationMessage }
+}
+
+/// Why Run is off although there is a plan, in the same words as Run's
+/// tooltip: at the top of the object list and in the bar at the bottom.
+struct RunBlockedNotice: View {
+    @Environment(AppState.self) private var appState
+
+    var body: some View {
+        if !appState.isRunning, !appState.isPlanning, let reason = appState.runBlockedReason {
+            Label(reason, systemImage: "exclamationmark.triangle.fill")
+                .symbolRenderingMode(.multicolor)
+                .font(.callout)
+                .padding(8)
+                .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
 }
 
 /// Delete mode's banner across the window: which tenant a run deletes
