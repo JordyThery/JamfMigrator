@@ -206,7 +206,8 @@ struct RunBlockedNotice: View {
                 .font(.callout)
                 .padding(8)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .accessibilityElement(children: .combine)
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(reason)
                 .accessibilityIdentifier("run-blocked-\(placement)")
         }
     }
