@@ -442,6 +442,7 @@ final class AppState {
             isVerifying = false
             isBackingUp = false
             activeExporter = nil
+            if let root = activeBackupRoot { stoppedBackupRoots.insert(root) }
             activeBackupRoot = nil
             planningStatus = ""
         }
@@ -516,6 +517,8 @@ final class AppState {
     private var backupTask: Task<Void, Never>?
     /// The folder the backup in progress writes to.
     @ObservationIgnored private(set) var activeBackupRoot: URL?
+    /// Folders of stopped backups whose exporter hasn't ended yet.
+    @ObservationIgnored private var stoppedBackupRoots: Set<URL> = []
 
     var isVerifying = false
     var verifyReport: VerifyReport?
@@ -1184,7 +1187,7 @@ final class AppState {
     /// selected. The result belongs to the tenants it checked: when they
     /// change while it runs, it is dropped.
     func runPreflight() {
-        guard let sourceTenant, let destTenant, !isPlanning, !isRunning else { return }
+        guard let sourceTenant, let destTenant, !isReading, !isRunning else { return }
         let source = tenantStore.client(for: sourceTenant)
         let dest = tenantStore.client(for: destTenant)
         let typeKeys = selectedTypeKeys
@@ -1293,7 +1296,7 @@ final class AppState {
 
     /// Full backup of the destination tenant, required before a wipe.
     func backup() {
-        guard let destTenant, !isBackingUp else { return }
+        guard let destTenant, !isReading else { return }
         isBackingUp = true
         backupStopped = false
         backupResult = nil
@@ -1301,9 +1304,16 @@ final class AppState {
         let generation = readGeneration
         let formatter = DateFormatter()
         formatter.dateFormat = "yyyyMMdd-HHmmss"
-        let root = dataDirectory
-            .appendingPathComponent("backups", isDirectory: true)
-            .appendingPathComponent("\(destTenant.name)-\(formatter.string(from: Date()))", isDirectory: true)
+        let folder = dataDirectory.appendingPathComponent("backups", isDirectory: true)
+        let name = "\(destTenant.name)-\(formatter.string(from: Date()))"
+        // every backup gets its own folder, never one a stopped backup may
+        // still be writing to (and removes afterwards)
+        var root = folder.appendingPathComponent(name, isDirectory: true)
+        var suffix = 2
+        while stoppedBackupRoots.contains(root) || FileManager.default.fileExists(atPath: root.path) {
+            root = folder.appendingPathComponent("\(name)-\(suffix)", isDirectory: true)
+            suffix += 1
+        }
         // the types Preview plans: never the gateway-only ones a direct tenant can't reach
         let typeKeys = previewTypeKeys
         startProgress(of: typeKeys, status: "Starting")
@@ -1318,9 +1328,10 @@ final class AppState {
             result.planId = planId
             guard let self else { return }
             guard self.readGeneration == generation else {
-                // stopped: a part of a backup is no backup, so its files go,
-                // unless a new backup writes to the same folder
-                if self.activeBackupRoot != root { try? FileManager.default.removeItem(at: root) }
+                // stopped: a part of a backup is no backup, so its files go
+                // (no other backup uses this folder)
+                try? FileManager.default.removeItem(at: root)
+                self.stoppedBackupRoots.remove(root)
                 return
             }
             self.backupResult = result
@@ -1337,7 +1348,7 @@ final class AppState {
     /// - Returns: whether Verify started (false: `lastError` says why).
     @discardableResult
     func verify() -> Bool {
-        guard let sourceTenant, let destTenant, !isVerifying, let secrets = readServiceSecrets() else { return false }
+        guard let sourceTenant, let destTenant, !isReading, let secrets = readServiceSecrets() else { return false }
         isVerifying = true
         verifyStopped = false
         verifyReport = nil
@@ -1391,6 +1402,7 @@ final class AppState {
         backupTask = nil
         isBackingUp = false
         activeExporter = nil
+        if let root = activeBackupRoot { stoppedBackupRoots.insert(root) }
         activeBackupRoot = nil
         backupResult = nil
         planningStatus = ""

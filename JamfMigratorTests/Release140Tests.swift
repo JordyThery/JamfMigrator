@@ -138,6 +138,42 @@ final class Release140Tests {
         #expect(app.wipeGatesPass(typedName: name, backupSkipped: false), "\(result.errors)")
     }
 
+    @Test("A backup started right after Stop gets its own folder, which the stopped one never removes")
+    func backupAgainAtOnce() async throws {
+        let app = demoApp()
+        app.mode = .delete
+        app.selectedTypeKeys = ["categories"]
+        let name = try #require(app.destTenant?.name)
+        app.preview()
+        try await waitUntil { !app.isPlanning }
+
+        app.backup()
+        let stoppedRoot = try #require(app.activeBackupRoot)
+        app.stopBackup()
+        app.backup()
+        let newRoot = try #require(app.activeBackupRoot)
+        #expect(newRoot != stoppedRoot, "two backups in the same second share a folder")
+        try await waitUntil { !app.isBackingUp }
+        try await settle()
+        let result = try #require(app.backupResult)
+        defer { try? FileManager.default.removeItem(at: result.root) }
+        #expect(result.root == newRoot)
+        #expect(FileManager.default.fileExists(atPath: newRoot.path), "the stopped backup removed the new one")
+        #expect(!FileManager.default.fileExists(atPath: stoppedRoot.path))
+        #expect(app.wipeGatesPass(typedName: name, backupSkipped: false))
+    }
+
+    @Test("A read doesn't start while another one is going")
+    func oneReadAtATime() async throws {
+        let app = demoApp()
+        app.selectedTypeKeys = ["categories"]
+        app.preview()
+        #expect(!app.verify(), "Verify started during Preview")
+        app.backup()
+        #expect(!app.isBackingUp, "Backup started during Preview")
+        app.stopPlanning()
+    }
+
     @Test("Close in a wizard stops whichever read is going")
     func closeStopsReads() async throws {
         let app = demoApp()

@@ -25,7 +25,7 @@ struct ObjectListView: View {
                 ContentUnavailableView {
                     Label("Preview Stopped", systemImage: "stop.circle")
                 } description: {
-                    Text("Nothing was read into a plan, and nothing was changed.")
+                    Text("Nothing was changed. Preview again to see what would change.")
                 } actions: {
                     Button("Preview Again") { appState.preview() }
                         .disabled(!appState.canPreview)

@@ -65,7 +65,9 @@ struct StopReadingButton: View {
 
     var body: some View {
         Button("Stop", action: action)
-            .help("Stops reading. Nothing has been written, so nothing needs undoing.")
+            // the Mac's shortcut for canceling an operation
+            .keyboardShortcut(".", modifiers: .command)
+            .help("Stops reading (⌘.). Nothing has been written, so nothing needs undoing.")
     }
 }
 

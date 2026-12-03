@@ -178,8 +178,9 @@ struct ContentView: View {
         }
         if appState.showResultsRequested {
             appState.showResultsRequested = false
-            // the run sheet, read-only: the plan is done, so nothing can run from it
-            if appState.lastRunResults != nil { showRunSheet = true }
+            // the run sheet, read-only: the plan is done, so nothing can run
+            // from it; not over a wizard, which shows the run itself
+            if appState.lastRunResults != nil, !showCloneWizard, !showWipeWizard { showRunSheet = true }
         }
     }
 
