@@ -28,6 +28,13 @@ final class DemoSmokeUITests: JTKitUITestCase {
     func test1Launch() {
         XCTAssertTrue(toolbarButton("Preview").waitForExistence(timeout: 20), "The main window has no Preview")
         XCTAssertTrue(toolbarButton("Clone Tenant").exists, "The main window has no Clone Tenant")
+        // the mode switch first, on its own; then Clone Tenant and Preview; Run last
+        let copy = app.toolbars.descendants(matching: .any).matching(NSPredicate(format: "label == 'Copy'")).firstMatch
+        XCTAssertTrue(copy.exists, "The toolbar has no Copy/Delete switch")
+        let clone = toolbarButton("Clone Tenant").frame, preview = toolbarButton("Preview").frame, run = toolbarButton("Run").frame
+        XCTAssertLessThan(copy.frame.maxX, clone.minX, "The mode switch isn't before Clone Tenant")
+        XCTAssertLessThan(clone.maxX, preview.minX, "Clone Tenant isn't before Preview")
+        XCTAssertLessThan(preview.maxX, run.minX, "Run isn't last")
     }
 
     func test2About() {
@@ -126,6 +133,16 @@ final class DemoSmokeUITests: JTKitUITestCase {
         copyOne.click()
         XCTAssertTrue(anyContaining("Results").waitForExistence(timeout: 60), "The run didn't finish")
         tap(app.buttons["Close"].firstMatch, timeout: 10)
+        // the run finished its plan: the window says so and shows the results again
+        XCTAssertTrue(anyContaining("Run Finished").waitForExistence(timeout: 10), "The window doesn't say the run finished")
+        XCTAssertFalse(toolbarButton("Run").isEnabled, "Run is on after the plan was carried out")
+        tap(app.buttons["Show Results"].firstMatch, timeout: 5)
+        XCTAssertTrue(app.sheets.firstMatch.waitForExistence(timeout: 10), "Show Results didn't open the run's results")
+        XCTAssertFalse(app.sheets.firstMatch.buttons["Resume Run"].exists, "The results offer to run again")
+        tap(app.sheets.firstMatch.buttons["Close"], timeout: 5)
+        tap(app.menuBars.menuBarItems["Migration"])
+        XCTAssertTrue(app.menuItems["Show Last Run Results"].firstMatch.isEnabled, "Migration › Show Last Run Results is off")
+        app.typeKey(.escape, modifierFlags: [])
     }
 
     /// Changing the selected types after Preview turns Run off until a new Preview.
@@ -137,6 +154,9 @@ final class DemoSmokeUITests: JTKitUITestCase {
         XCTAssertFalse(toolbarButton("Run").isEnabled, "Run is still on after the selection changed")
         XCTAssertTrue(anyContaining("The selected types changed since Preview").waitForExistence(timeout: 5),
                       "The window doesn't say why Run is off")
+        // at the top of the object list and in the bar at the bottom
+        let notices = app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'The selected types changed since Preview'"))
+        XCTAssertGreaterThanOrEqual(notices.count, 2, "Why Run is off isn't shown at the top of the object list too")
     }
 
     /// Regression #1: an unsaved Protected change asks Save / Discard /
