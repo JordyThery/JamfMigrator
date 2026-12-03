@@ -52,7 +52,7 @@ struct ContentView: View {
         .safeAreaInset(edge: .bottom, spacing: 0) {
             // why Run is off although there is a plan; also at the top of
             // the object list (ObjectListView)
-            RunBlockedNotice()
+            RunBlockedNotice(placement: "bottom")
                 .background(.bar)
         }
         .toolbar {
@@ -196,6 +196,8 @@ struct ContentView: View {
 /// tooltip: at the top of the object list and in the bar at the bottom.
 struct RunBlockedNotice: View {
     @Environment(AppState.self) private var appState
+    /// "top" or "bottom", for the UI tests.
+    let placement: String
 
     var body: some View {
         if !appState.isRunning, !appState.isPlanning, let reason = appState.runBlockedReason {
@@ -204,6 +206,8 @@ struct RunBlockedNotice: View {
                 .font(.callout)
                 .padding(8)
                 .frame(maxWidth: .infinity, alignment: .leading)
+                .accessibilityElement(children: .combine)
+                .accessibilityIdentifier("run-blocked-\(placement)")
         }
     }
 }

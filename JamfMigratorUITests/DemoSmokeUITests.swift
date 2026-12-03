@@ -155,12 +155,12 @@ final class DemoSmokeUITests: JTKitUITestCase {
         XCTAssertTrue(anyContaining("The selected types changed since Preview").waitForExistence(timeout: 5),
                       "The window doesn't say why Run is off")
         // at the top of the object list and in the bar at the bottom
-        let notices = app.windows.firstMatch.descendants(matching: .any)
-            .matching(NSPredicate(format: "label CONTAINS 'The selected types changed since Preview'"))
-            .allElementsBoundByIndex.map(\.frame.midY)
-        let middle = app.windows.firstMatch.frame.midY
-        XCTAssertTrue(notices.contains { $0 < middle }, "Why Run is off isn’t shown at the top of the object list")
-        XCTAssertTrue(notices.contains { $0 > middle }, "Why Run is off isn’t shown in the bar at the bottom")
+        for placement in ["top", "bottom"] {
+            let notice = app.descendants(matching: .any).matching(identifier: "run-blocked-\(placement)").firstMatch
+            XCTAssertTrue(notice.waitForExistence(timeout: 5), "Why Run is off isn’t shown at the \(placement)")
+            XCTAssertTrue(notice.label.contains("The selected types changed since Preview"),
+                          "The \(placement) notice says “\(notice.label)”")
+        }
     }
 
     /// Regression #1: an unsaved Protected change asks Save / Discard /

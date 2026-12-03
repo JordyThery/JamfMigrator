@@ -48,7 +48,7 @@ struct ObjectListView: View {
         }
         // why Run is off, next to the list it is about (also at the window's bottom)
         .safeAreaBar(edge: .top) {
-            RunBlockedNotice()
+            RunBlockedNotice(placement: "top")
         }
         .navigationTitle(typeTitle)
         .toolbar {
