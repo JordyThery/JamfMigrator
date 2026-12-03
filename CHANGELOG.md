@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.3.1 — 2026-12-03
+
+- Requests to Jamf identify Jamf Migrator by name and version, as Jamf recommends.
+
 ## 1.3.0 — 2026-11-30
 
 - A Preview that couldn’t read a type or a tenant now says so, names the types and offers Preview Again, instead of saying there is nothing to do. Clone Tenant doesn’t move on from such a Preview, and the sidebar names a tenant that didn’t answer.
