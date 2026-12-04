@@ -143,6 +143,9 @@ final class LiveUITests: JTKitUITestCase {
         let verified = clean.waitForExistence(timeout: 300)
         tap(wizard.buttons["Done"], timeout: 10)
         waitForNetwork()
+        // the run finished its plan: the main window keeps its results
+        XCTAssertTrue(anyContaining("Run Finished").waitForExistence(timeout: 10),
+                      "The main window doesn't say the run finished")
         if !verified {
             // what differs, field by field, from a new Preview's inspector
             let diff = policyDiffAfterRun(prefix: prefix, policyName: policyName)

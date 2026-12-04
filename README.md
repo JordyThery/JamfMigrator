@@ -120,7 +120,8 @@ API roles and clients, and package files below.
 1. Add both tenants in **Settings › Connections** (mark the source tenant
    **Protected** so it can never be wiped).
 2. Pick Source and Destination in the sidebar, choose object types (Check All
-   / Uncheck All), then click **Preview** (⇧⌘P).
+   / Uncheck All), then click **Preview** (⇧⌘P). Preview only reads, so
+   **Stop** (⌘.) next to its progress ends it at once; **Preview Again** starts over.
 3. Review the plan. Preview opens on a **Summary** page: totals per outcome,
    and every planned type with its counts (the sidebar shows them too).
    Select a type to see its objects with their checkboxes, and an object to see
@@ -134,6 +135,12 @@ API roles and clients, and package files below.
    the mappings changed since Preview, Run stops before writing it and asks for
    a new Preview. Stop a run (it then shows as stopped, with how far it got) or
    lose the connection, and **Resume Run** carries on with the same plan.
+   When Run is off, the reason shows at the top of the object list and at the
+   bottom of the window.
+5. After a run that carried out its whole plan, the window says **Run
+   Finished** with the counts. **Show Results** (or **Migration › Show Last
+   Run Results**) opens the run’s results again, read-only; **Preview Again**
+   plans the next run.
 
 ![The Run confirmation: copy to the destination tenant, with the counts to create, update, leave unchanged and blocked, and a Copy 2 Changes button](docs/screenshot-confirm.png)
 
@@ -149,7 +156,9 @@ backup. Everything else, script contents included, is kept as it is.
 The toolbar’s **Clone Tenant** button runs the guided flow: Connect (checks
 both tenants and their permissions) → Prepare (manual checklist, ADE and
 distribution point mapping, secrets) → Preview → Run → **Verify**, which plans
-again and shows that a second run would write nothing.
+again and shows that a second run would write nothing. The connection check,
+Preview and Verify only read: **Stop** at the bottom of the wizard ends them, and
+**Close** stops them too. Close is off only while a run writes.
 
 ### Delete mode and Wipe Tenant
 
@@ -161,7 +170,9 @@ run confirms with the tenant name and counts. In delete mode the toolbar's red
 gates that must all pass, in order: delete mode is on, the tenant isn’t
 Protected, a Preview, a verified backup made for that Preview (skippable only
 through an extra confirmation; a new Preview or another selection needs a new
-backup), and typing the tenant’s name. Deletes run in
+backup), and typing the tenant’s name. **Stop** ends the Preview or the backup;
+a stopped backup is removed, so the backup gate stays closed until a complete
+one is made. Deletes run in
 reverse dependency order, retry objects held by dependencies, and end with a
 report of anything left behind, with Jamf Pro's reason. Delete mode never
 removes the account a direct connection signs in with, or a Jamf Pro account or
@@ -195,8 +206,8 @@ zip, quit, and swap the app in Applications.
 - **Connection**: Source and Destination (or the tenant in delete mode),
   **Edit Tenants…** and **Demo Mode**.
 - **Migration**: **Enter Delete Mode** / **Leave Delete Mode** (⌘D),
-  **Preview** (⇧⌘P), **Run** (⌘R), **Clone Tenant…** (in Copy) and **Wipe
-  Tenant…** (in delete mode).
+  **Preview** (⇧⌘P), **Run** (⌘R), **Show Last Run Results**, **Clone
+  Tenant…** (in Copy) and **Wipe Tenant…** (in delete mode).
 
 ### Settings
 

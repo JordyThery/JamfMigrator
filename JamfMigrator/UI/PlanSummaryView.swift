@@ -13,6 +13,9 @@ import SwiftUI
 struct PlanningProgressView: View {
 
     @Environment(AppState.self) private var appState
+    /// The main window's Stop, next to the progress; the wizards put theirs
+    /// in the footer.
+    var showsStop = true
 
     var body: some View {
         VStack(spacing: 14) {
@@ -41,6 +44,9 @@ struct PlanningProgressView: View {
             Text("Both tenants are read; nothing is written.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
+            if showsStop {
+                StopReadingButton { appState.stopPlanning() }
+            }
         }
         .padding()
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -49,6 +55,19 @@ struct PlanningProgressView: View {
     private var statusLine: String {
         guard appState.planningStep > 0 else { return "\(appState.planningStatus)…" }
         return "\(appState.planningStatus) — type \(appState.planningStep) of \(appState.planningTotal)"
+    }
+}
+
+/// Stop for a read (Preview, the connection check, Verify, Backup): it only
+/// reads, so stopping changes nothing.
+struct StopReadingButton: View {
+    let action: () -> Void
+
+    var body: some View {
+        Button("Stop", action: action)
+            // the Mac's shortcut for canceling an operation
+            .keyboardShortcut(".", modifiers: .command)
+            .help("Stops reading (⌘.). Nothing has been written, so nothing needs undoing.")
     }
 }
 

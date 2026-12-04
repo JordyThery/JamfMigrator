@@ -70,9 +70,14 @@ struct CloneWizard: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .safeAreaInset(edge: .top, spacing: 0) { WizardProblem() }
             .environment(\.wizardNavigation, WizardNavigation(
-                close: { dismiss() },
+                close: {
+                    // a read going on (it only reads) stops with the wizard
+                    appState.stopReading()
+                    dismiss()
+                },
                 back: Self.previous(of: step).map { previous in { step = previous } },
-                canLeave: canLeave))
+                canClose: !appState.isRunning,
+                canGoBack: canGoBack))
         }
         .frame(minWidth: 620, minHeight: 480)
         // the content changes in place: VoiceOver hears which step it is
@@ -96,9 +101,10 @@ struct CloneWizard: View {
         Step(rawValue: step.rawValue - 1)
     }
 
-    /// Close and Back are off while something is going on.
-    private var canLeave: Bool {
-        !appState.isRunning && !appState.isBackingUp && !appState.isPlanning && !appState.isVerifying
+    /// Close is off only while a run writes (it stops a read); Back also
+    /// while a read goes on (Stop first).
+    private var canGoBack: Bool {
+        !appState.isRunning && !appState.isReading
     }
 }
 
@@ -160,7 +166,9 @@ struct ProblemActionButton: View {
 struct WizardNavigation {
     var close: () -> Void = {}
     var back: (() -> Void)?
-    var canLeave = true
+    /// Off while a run writes.
+    var canClose = true
+    var canGoBack = true
 }
 
 extension EnvironmentValues {
@@ -177,11 +185,11 @@ struct WizardFooter<Actions: View>: View {
         HStack {
             Button("Close", action: navigation.close)
                 .keyboardShortcut(.cancelAction)
-                .disabled(!navigation.canLeave)
+                .disabled(!navigation.canClose)
             Spacer()
             if let back = navigation.back {
                 Button("Back", action: back)
-                    .disabled(!navigation.canLeave)
+                    .disabled(!navigation.canGoBack)
             }
             actions
         }
@@ -228,6 +236,9 @@ private struct ConnectStep: View {
           VStack(alignment: .leading, spacing: 12) {
             if appState.isPlanning {
                 ProgressView("Checking both tenants…")
+            } else if appState.connectionCheckStopped, appState.preflight == nil {
+                Label("Connection check stopped. Test Connections checks both tenants again.", systemImage: "stop.circle")
+                    .foregroundStyle(.secondary)
             } else if let preflight = appState.preflight {
                 Label(tenantLabel("Source", preflight.source),
                       systemImage: preflight.source.reachable ? "checkmark.circle.fill" : "xmark.circle.fill")
@@ -292,10 +303,12 @@ private struct ConnectStep: View {
         // the buttons stay in reach, however long the report
         .safeAreaInset(edge: .bottom) {
             WizardFooter {
-                if appState.preflight == nil || appState.isPlanning {
+                if appState.isPlanning {
+                    StopReadingButton { appState.stopPlanning() }
+                } else if appState.preflight == nil {
                     Button("Test Connections") { runPreflight() }
                         .buttonStyle(.borderedProminent)
-                        .disabled(appState.isPlanning || appState.destTenant == nil || appState.sourceTenant == nil)
+                        .disabled(appState.destTenant == nil || appState.sourceTenant == nil)
                 } else {
                     Button("Test Again") { runPreflight() }
                     // only an unreachable tenant blocks; warnings are the
@@ -307,7 +320,7 @@ private struct ConnectStep: View {
             }
             .padding()
         }
-        .onAppear { if appState.preflight == nil { runPreflight() } }
+        .onAppear { if appState.preflight == nil && !appState.isPlanning { runPreflight() } }
     }
 
     private func tenantLabel(_ name: String, _ check: PreflightReport.TenantCheck) -> String {
@@ -440,7 +453,7 @@ private struct PreviewStep: View {
     var body: some View {
         Group {
             if appState.isPlanning {
-                PlanningProgressView()
+                PlanningProgressView(showsStop: false)
             } else {
                 ScrollView {
                     content
@@ -451,8 +464,10 @@ private struct PreviewStep: View {
         }
         .safeAreaInset(edge: .bottom) {
             WizardFooter {
-                if appState.plan == nil || appState.isPlanning {
-                    Button("Preview") { appState.preview() }
+                if appState.isPlanning {
+                    StopReadingButton { appState.stopPlanning() }
+                } else if appState.plan == nil {
+                    Button(appState.previewStopped ? "Preview Again" : "Preview") { appState.preview() }
                         .buttonStyle(.borderedProminent)
                         .disabled(!appState.canPreview)
                 } else {
@@ -482,6 +497,9 @@ private struct PreviewStep: View {
                 ReadFailureBanner(plan: plan)
                 Text("Close the wizard to review every object and its diff in the main window; the plan stays loaded.")
                     .font(.callout)
+                    .foregroundStyle(.secondary)
+            } else if appState.previewStopped {
+                Label("Preview stopped. Nothing was changed.", systemImage: "stop.circle")
                     .foregroundStyle(.secondary)
             } else {
                 Text("The dry run reads both tenants and changes nothing.")
@@ -683,16 +701,20 @@ private struct VerifyStep: View {
                     }
                 }
                 Button("Export Report…") { exportReport(report) }
+            } else if appState.verifyStopped {
+                Label("Verify stopped. Verify Again checks every object once more.", systemImage: "stop.circle")
+                    .foregroundStyle(.secondary)
             } else {
                 Text("Plans again and checks that every object is now Unchanged.")
                     .foregroundStyle(.secondary)
             }
             Spacer()
             WizardFooter {
-                if appState.verifyReport == nil {
-                    Button("Verify") { appState.verify() }
+                if appState.isVerifying {
+                    StopReadingButton { appState.stopVerify() }
+                } else if appState.verifyReport == nil {
+                    Button(appState.verifyStopped ? "Verify Again" : "Verify") { appState.verify() }
                         .buttonStyle(.borderedProminent)
-                        .disabled(appState.isVerifying)
                 } else {
                     if appState.verifyReport?.isClean == false {
                         Button("Verify Again") { appState.verify() }

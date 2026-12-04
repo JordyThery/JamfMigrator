@@ -53,8 +53,12 @@ struct WipeWizard: View {
                 WizardFooter {}
                     .padding()
                     .environment(\.wizardNavigation, WizardNavigation(
-                        close: { dismiss() },
-                        canLeave: !appState.isRunning && !appState.isBackingUp))
+                        close: {
+                            // the Preview or Backup going on (they only read) stops with the wizard
+                            appState.stopReading()
+                            dismiss()
+                        },
+                        canClose: !appState.isRunning))
             }
         }
         .frame(minWidth: 620, minHeight: 500)
@@ -79,9 +83,12 @@ struct WipeWizard: View {
         Form {
             Section("1 — Preview") {
                 if appState.isPlanning {
-                    ProgressView(value: Double(appState.planningStep),
-                                 total: Double(max(appState.planningTotal, 1))) {
-                        Text("Planning… \(appState.planningStatus)")
+                    HStack(alignment: .bottom) {
+                        ProgressView(value: Double(appState.planningStep),
+                                     total: Double(max(appState.planningTotal, 1))) {
+                            Text("Planning… \(appState.planningStatus)")
+                        }
+                        StopReadingButton { appState.stopPlanning() }
                     }
                 } else if let plan = appState.plan, plan.mode == .delete {
                     let counts = plan.counts
@@ -91,6 +98,10 @@ struct WipeWizard: View {
                         .font(.callout)
                         .foregroundStyle(.secondary)
                     ReadFailureBanner(plan: plan)
+                } else if appState.previewStopped {
+                    Label("Preview stopped. Nothing was changed.", systemImage: "stop.circle")
+                    Button("Preview Again") { appState.preview() }
+                        .disabled(!appState.canPreview)
                 } else {
                     Button("Preview What Will Be Deleted") { appState.preview() }
                 }
@@ -99,11 +110,14 @@ struct WipeWizard: View {
             Section("2 — Backup") {
                 if appState.isBackingUp {
                     // counted per type, like Preview
-                    ProgressView(value: Double(appState.planningStep),
-                                 total: Double(max(appState.planningTotal, 1))) {
-                        Text(appState.planningStep == 0 ? "Backing up…"
-                             : "Backing up… \(appState.planningStatus) — type \(appState.planningStep) of \(appState.planningTotal)")
-                            .monospacedDigit()
+                    HStack(alignment: .bottom) {
+                        ProgressView(value: Double(appState.planningStep),
+                                     total: Double(max(appState.planningTotal, 1))) {
+                            Text(appState.planningStep == 0 ? "Backing up…"
+                                 : "Backing up… \(appState.planningStatus) — type \(appState.planningStep) of \(appState.planningTotal)")
+                                .monospacedDigit()
+                        }
+                        StopReadingButton { appState.stopBackup() }
                     }
                 } else if let result = appState.backupResult {
                     if result.isComplete, let plan = appState.plan, !result.covers(plan) {
@@ -129,6 +143,11 @@ struct WipeWizard: View {
                     Label("Backup skipped.", systemImage: "exclamationmark.triangle.fill")
                         .statusColor(.orange)
                 } else {
+                    if appState.backupStopped {
+                        // its files were removed: the wipe still needs a complete backup
+                        Label("Backup stopped. No backup was kept.", systemImage: "stop.circle")
+                            .statusColor(.orange)
+                    }
                     Button("Back Up \(tenantName) First") { appState.backup() }
                         .buttonStyle(.borderedProminent)
                         // the backup is made for the Preview above

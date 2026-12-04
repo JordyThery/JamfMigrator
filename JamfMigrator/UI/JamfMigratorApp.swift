@@ -70,6 +70,12 @@ struct JamfMigratorApp: App {
                 }
                     .keyboardShortcut("r", modifiers: .command)
                     .disabled(!appState.canRun)
+                // the run sheet of the run that finished its plan, read-only
+                Button("Show Last Run Results") {
+                    appState.showResultsRequested = true
+                    openWindow(id: "main")
+                }
+                    .disabled(appState.lastRunResults == nil)
 
                 Divider()
 

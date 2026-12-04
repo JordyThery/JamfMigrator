@@ -19,6 +19,17 @@ struct ObjectListView: View {
         Group {
             if appState.isPlanning {
                 PlanningProgressView()
+            } else if appState.plan == nil, let report = appState.lastRunResults {
+                RunFinishedView(report: report)
+            } else if appState.plan == nil, appState.previewStopped {
+                ContentUnavailableView {
+                    Label("Preview Stopped", systemImage: "stop.circle")
+                } description: {
+                    Text("Nothing was changed. Preview again to see what would change.")
+                } actions: {
+                    Button("Preview Again") { appState.preview() }
+                        .disabled(!appState.canPreview)
+                }
             } else if appState.plan == nil {
                 ContentUnavailableView("No Preview Yet",
                                        systemImage: "eye",
@@ -34,6 +45,10 @@ struct ObjectListView: View {
                 typeList
                     .searchable(text: $appState.searchText, placement: .automatic, prompt: "Filter \(typeTitle)")
             }
+        }
+        // why Run is off, next to the list it is about (also at the window's bottom)
+        .safeAreaBar(edge: .top) {
+            RunBlockedNotice(placement: "top")
         }
         .navigationTitle(typeTitle)
         .toolbar {
@@ -105,6 +120,31 @@ struct ObjectListView: View {
         let entries = plan.entries(for: typeKey)
         guard !appState.searchText.isEmpty else { return entries }
         return entries.filter { $0.name.localizedCaseInsensitiveContains(appState.searchText) }
+    }
+}
+
+/// After a run that finished its plan: how it went, the run sheet again
+/// (read-only), and the next Preview.
+struct RunFinishedView: View {
+    @Environment(AppState.self) private var appState
+    let report: RunReport
+
+    var body: some View {
+        ContentUnavailableView {
+            Label("Run Finished", systemImage: "checkmark.circle")
+        } description: {
+            Text(Self.description(report))
+        } actions: {
+            Button("Show Results") { appState.showResultsRequested = true }
+                .help("Opens the run’s results again: per type, and anything to review after the run.")
+            Button("Preview Again") { appState.preview() }
+                .disabled(!appState.canPreview)
+        }
+    }
+
+    /// "3 created, 1 updated, 12 unchanged. Preview again to plan the next run."
+    static func description(_ report: RunReport) -> String {
+        "\(ReportSummary.summary(for: report.entries)). Preview again to plan the next run."
     }
 }
 
