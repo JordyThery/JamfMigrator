@@ -131,6 +131,9 @@ enum ClassicTransformer {
         var warnings = [String]()
         var icon: SelfServiceIcon? = nil
         var createPathOverride: String? = nil
+        var updateBlockReason: String? = nil
+        let isUpdate: Bool
+        if case .update = context.action { isUpdate = true } else { isUpdate = false }
 
         // every nested <id> is stripped; Classic resolves references by name
         out = ClassicXML.strippingTag("id", from: out)
@@ -156,18 +159,29 @@ enum ClassicTransformer {
             }
 
         case "ldapservers", "directorybindings":
-            // the API only returns a hash; write the secret from Settings or a placeholder
-            let secret = context.secrets[type.key == "ldapservers" ? "ldap" : "bind"] ?? placeholderSecret
+            // the API only returns a hash: write the secret from Settings; a
+            // create without one gets a placeholder, an update never does
+            // (decided by Jordy on 2026-12-17: it would replace the password
+            // set on the destination), so it waits for Settings › Secrets
+            let secret = context.secrets[type.key == "ldapservers" ? "ldap" : "bind"]
             if out.contains("password_sha256") {
-                out = ClassicXML.replacing(pattern: "<password_sha256[^>]*>(.*?)</password_sha256>", in: out,
-                                           with: "<password>\(ClassicXML.escape(secret))</password>")
-                if context.secrets[type.key == "ldapservers" ? "ldap" : "bind"] == nil {
-                    warnings.append("The \(type.key == "ldapservers" ? "LDAP" : "bind") password isn’t returned by the API; a placeholder was written.")
+                if let secret {
+                    out = ClassicXML.replacing(pattern: "<password_sha256[^>]*>(.*?)</password_sha256>", in: out,
+                                               with: "<password>\(ClassicXML.escape(secret))</password>")
+                } else if isUpdate {
+                    out = ClassicXML.replacing(pattern: "<password_sha256[^>]*>(.*?)</password_sha256>", in: out, with: "")
+                    updateBlockReason = type.key == "ldapservers"
+                        ? "Set the LDAP bind password in Settings › Secrets"
+                        : "Set the directory binding password in Settings › Secrets"
+                } else {
+                    out = ClassicXML.replacing(pattern: "<password_sha256[^>]*>(.*?)</password_sha256>", in: out,
+                                               with: "<password>\(placeholderSecret)</password>")
+                    warnings.append("The \(type.key == "ldapservers" ? "LDAP" : "bind") password isn’t returned by the API; a placeholder is written. Change it on the destination.")
                 }
             }
 
         case "users":
-            out = ClassicXML.replacing(pattern: "<self_service_icon>(.|\\n|\\r)*?</self_service_icon>", in: out, with: "<self_service_icon/>")
+            out = ClassicXML.replacing(pattern: "<self_service_icon>.*?</self_service_icon>", in: out, with: "<self_service_icon/>")
             for tag in ["enable_custom_photo_url", "custom_photo_url", "links", "ldap_server"] {
                 out = ClassicXML.strippingTag(tag, from: out)
             }
@@ -185,7 +199,7 @@ enum ClassicTransformer {
             let ldapName = ClassicXML.text(of: "name", in: ClassicXML.value(of: "ldap_server", in: out))
             if !ldapName.isEmpty {
                 if let destLdapId = context.destId("ldapservers", named: ldapName) {
-                    out = ClassicXML.replacing(pattern: "<ldap_server>(.|\\n|\\r)*?</ldap_server>", in: out,
+                    out = ClassicXML.replacing(pattern: "<ldap_server>.*?</ldap_server>", in: out,
                                                with: "<ldap_server><id>\(destLdapId)</id></ldap_server>")
                 } else {
                     return .blocked(reason: "LDAP server “\(ldapName)” doesn’t exist on the destination.")
@@ -300,11 +314,19 @@ enum ClassicTransformer {
             for tag in ["limit_to_users", "open_firmware_efi_password", "self_service_icon"] {
                 out = ClassicXML.strippingTag(tag, from: out)
             }
-            // the accounts payload only returns a hash
+            // the accounts payload only returns a hash; Settings › Secrets has
+            // no value for it, so a create gets a placeholder and an update
+            // is never written over the destination's password (decided by
+            // Jordy on 2026-12-17)
             if out.contains("password_sha256") {
-                out = ClassicXML.replacing(pattern: "<password_sha256[^>]*>(.*?)</password_sha256>", in: out,
-                                           with: "<password>\(placeholderSecret)</password>")
-                warnings.append("A managed-account password was replaced with a placeholder; set the real one on the destination.")
+                if isUpdate {
+                    out = ClassicXML.replacing(pattern: "<password_sha256[^>]*>(.*?)</password_sha256>", in: out, with: "")
+                    updateBlockReason = "This policy sets a local account password, which Jamf Pro doesn’t return; updating it would replace that password, so change the policy in Jamf Pro"
+                } else {
+                    out = ClassicXML.replacing(pattern: "<password_sha256[^>]*>(.*?)</password_sha256>", in: out,
+                                               with: "<password>\(placeholderSecret)</password>")
+                    warnings.append("A managed-account password is replaced with a placeholder; set the real one on the destination.")
+                }
             }
             out = ClassicXML.replacing(pattern: "<management_password_sha256[^>]*>(.*?)</management_password_sha256>", in: out, with: "")
 
@@ -329,7 +351,8 @@ enum ClassicTransformer {
                                         contentType: "application/xml",
                                         createPathOverride: createPathOverride,
                                         warnings: warnings,
-                                        icon: icon))
+                                        icon: icon,
+                                        updateBlockReason: updateBlockReason))
     }
 
     /// The icon id from a self-service icon URI (…?id=123 or …/123).

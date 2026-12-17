@@ -252,7 +252,7 @@ private struct ConnectStep: View {
                         .foregroundStyle(.secondary)
                 }
                 if preflight.flaggedTypes.isEmpty {
-                    Label("Both tenants have permission for every selected type.", systemImage: "checkmark.circle.fill")
+                    Label(PreflightReport.readsEverythingLine, systemImage: "checkmark.circle.fill")
                         .statusColor(.green)
                 } else {
                     VStack(alignment: .leading, spacing: 6) {
@@ -287,13 +287,13 @@ private struct ConnectStep: View {
                         }
                     }
                 }
-                if !preflight.destinationIsEmpty {
-                    Label("The destination isn’t empty. Objects with a matching name are updated in place; everything else on the destination is left alone.",
+                if let contents = preflight.destinationContentsLine {
+                    Label("\(contents) Objects with a matching name are updated in place; everything else on the destination is left alone.",
                           systemImage: "exclamationmark.triangle")
                         .statusColor(.orange)
                 }
             } else {
-                Text("Checks that both tenants answer, and the permissions on both tenants.")
+                Text("Checks that both tenants answer and can read the selected types.")
                     .foregroundStyle(.secondary)
             }
           }

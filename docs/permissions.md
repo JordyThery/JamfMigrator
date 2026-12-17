@@ -87,7 +87,7 @@ whole type is blocked in the dry run.
 | 8 | App Installers | `applications` | Mac Applications | Categories, Sites, Smart computer groups |
 | 9 | Enrollment customizations | `enrollment-customization` | Enrollment Customizations | Sites |
 | 10 | Computer PreStages | `prestage-enrollments` | Computer PreStage Enrollments | Sites, Buildings, Departments, Packages, macOS configuration profiles, Enrollment customizations, Distribution points |
-| 10 | Mobile device PreStages | `prestage-enrollments` | Mobile Device PreStage Enrollments | Sites, Mobile device configuration profiles, Enrollment customizations |
+| 10 | Mobile device PreStages | `prestage-enrollments` | Mobile Device PreStage Enrollments | Sites, Buildings, Departments, Mobile device configuration profiles, Enrollment customizations |
 | 11 | Blueprints | `blueprints` | — (gateway only) | Smart and static computer and mobile device groups, device groups — `device-groups:read` |
 | 12 | Compliance Benchmarks | `compliance-benchmarks` | — (gateway only) | Smart and static computer and mobile device groups, device groups — `device-groups:read` |
 | 13 | Webhooks | `webhooks` | Webhooks | Smart computer groups, Static computer groups |

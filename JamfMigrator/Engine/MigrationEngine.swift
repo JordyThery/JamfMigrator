@@ -340,6 +340,11 @@ actor MigrationEngine {
             case .blocked(let reason):
                 return (.blocked(reason: reason), [])
             case .write(let object):
+                // never written over a password Jamf Pro doesn't return (the
+                // comparison already Blocks such an update; this is the backstop)
+                if case .update = context.action, let reason = object.updateBlockReason {
+                    return (.blocked(reason: reason), [])
+                }
                 exported(export?.writeTrimmed(type: type, ref: ref, payload: object.body, isXML: type.api.isClassic, hiding: hidden))
                 var warnings = object.warnings
 
@@ -623,16 +628,21 @@ actor MigrationEngine {
     }
 
     static func blueprintDeployment(_ sourceJson: [String: Any]) -> BlueprintDeployment {
-        // deploymentState is an object: {"state": "DEPLOYED", "lastDeployment": …}
-        let raw = (sourceJson["deploymentState"] as? [String: Any])?["state"] as? String
-            ?? sourceJson["deploymentState"] as? String
-        guard let raw else { return .leaveUndeployed }
-        let state = JamfPlatform.DeploymentState(state: JamfPlatform.BlueprintState(rawValue: raw)).state
+        guard let state = blueprintState(sourceJson) else { return .leaveUndeployed }
         switch state {
         case .deployed: return .deploy
         case .outOfDate: return .deployWithWarning
         case .notDeployed, .other: return .leaveUndeployed
         }
+    }
+
+    /// A Blueprint payload's deploy state (JTKit's `BlueprintState`); nil
+    /// when it has none.
+    static func blueprintState(_ json: [String: Any]) -> JamfPlatform.BlueprintState? {
+        // deploymentState is an object: {"state": "DEPLOYED", "lastDeployment": …}
+        let raw = (json["deploymentState"] as? [String: Any])?["state"] as? String
+            ?? json["deploymentState"] as? String
+        return raw.map { JamfPlatform.BlueprintState(rawValue: $0) }
     }
 
     /// JTKit's wait for a job after a write (from 2 s, growing to 10 s), with

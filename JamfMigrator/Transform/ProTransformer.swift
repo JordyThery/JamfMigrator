@@ -341,8 +341,11 @@ enum ProTransformer {
         let profileType = type.key == "computerprestages" ? "osxconfigurationprofiles" : "mobiledeviceconfigurationprofiles"
         remapIdArray(&out, key: "prestageInstalledProfileIds", lookupType: profileType,
                      label: "configuration profile", context: context, warnings: &warnings)
-        remapIdArray(&out, key: "customPackageIds", lookupType: "packages",
-                     label: "package", context: context, warnings: &warnings)
+        // only a computer PreStage has packages (the mobile schema has none)
+        if type.key == "computerprestages" {
+            remapIdArray(&out, key: "customPackageIds", lookupType: "packages",
+                         label: "package", context: context, warnings: &warnings)
+        }
         let profileLabels = ["pssoConfigProfileId": "Platform SSO configuration profile",
                              "rtsConfigProfileId": "return-to-service configuration profile"]
         for key in ["pssoConfigProfileId", "rtsConfigProfileId"] {
@@ -367,13 +370,21 @@ enum ProTransformer {
         }
 
         // a manual Recovery Lock password is never returned by the API but is
-        // required when enabled — take it from Settings › Secrets or write a
-        // placeholder (omitting it is a 400)
+        // required when enabled (omitting it is a 400): take it from Settings ›
+        // Secrets; without one a create writes a placeholder, and an update is
+        // Blocked, as it would replace the password set on the destination
+        // (decided by Jordy on 2026-12-17)
+        var updateBlockReason: String? = nil
         if out["enableRecoveryLock"] as? Bool == true,
            "\(out["recoveryLockPasswordType"] ?? "")" == "MANUAL" {
-            out["recoveryLockPassword"] = context.secrets["recoverylock"] ?? placeholderSecret
-            if context.secrets["recoverylock"] == nil {
-                warnings.append("The Recovery Lock password isn’t returned by the API; a placeholder was written — change it on the destination.")
+            if let secret = context.secrets["recoverylock"] {
+                out["recoveryLockPassword"] = secret
+            } else if isUpdate {
+                out["recoveryLockPassword"] = nil
+                updateBlockReason = "Set the Recovery Lock password in Settings › Secrets"
+            } else {
+                out["recoveryLockPassword"] = placeholderSecret
+                warnings.append("The Recovery Lock password isn’t returned by the API; a placeholder is written. Change it on the destination.")
             }
         }
 
@@ -383,7 +394,8 @@ enum ProTransformer {
 
         do {
             let body = try JSONSerialization.data(withJSONObject: out, options: [.sortedKeys])
-            return .write(TransformedObject(body: body, contentType: "application/json", warnings: warnings))
+            return .write(TransformedObject(body: body, contentType: "application/json", warnings: warnings,
+                                            updateBlockReason: updateBlockReason))
         } catch {
             return .blocked(reason: "The payload couldn’t be encoded: \(error.localizedDescription)")
         }
@@ -394,7 +406,12 @@ enum ProTransformer {
     private static func transformBlueprint(source: [String: Any],
                                            context: TransformContext, warnings: inout [String]) -> TransformOutcome {
         var out = source
-        for readOnly in ["id", "created", "updated", "deploymentState"] {
+        // a division belongs to the source's Jamf Account (a PATCH with one
+        // answers 409 DIVISION_PATCH_NOT_ALLOWED)
+        if let division = out["divisionId"], !(division is NSNull), !"\(division)".isEmpty {
+            warnings.append("The Blueprint’s division belongs to the source; it is copied without one. Assign a division on the destination if needed.")
+        }
+        for readOnly in ["id", "created", "updated", "deploymentState", "divisionId"] {
             out[readOnly] = nil
         }
 

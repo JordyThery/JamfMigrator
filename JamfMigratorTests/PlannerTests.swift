@@ -10,12 +10,12 @@ import JTKit
 
 struct PayloadDiffTests {
 
-    @Test func xmlBecomesANestedDictionary() {
+    @Test func xmlBecomesANestedDictionary() throws {
         let xml = """
         <policy><general><name>Chrome</name><enabled>true</enabled></general>\
         <scope><computer_group><name>A</name></computer_group><computer_group><name>B</name></computer_group></scope></policy>
         """
-        let dict = XMLDictionary.parse(xml)
+        let dict = try XMLDictionary.parse(xml)
         let policy = dict["policy"] as? [String: Any]
         let general = policy?["general"] as? [String: Any]
         #expect(general?["name"] as? String == "Chrome")

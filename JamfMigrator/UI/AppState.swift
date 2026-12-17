@@ -1210,7 +1210,7 @@ final class AppState {
 
     static func preflightAnnouncement(_ report: PreflightReport) -> String {
         if let unreachable = PreflightSummary.unreachableLine(report) { return "Connection check finished. \(unreachable)" }
-        if report.flaggedTypes.isEmpty { return "Connection check finished: both tenants have permission for every selected type." }
+        if report.flaggedTypes.isEmpty { return "Connection check finished. \(PreflightReport.readsEverythingLine)" }
         return "Connection check finished with warnings for \(Plural.count(report.flaggedTypes.count, "type"))."
     }
 

@@ -235,8 +235,25 @@ actor MigrationPlanner {
         case .blocked(let reason):
             return ObjectPlan(typeKey: type.key, objectId: ref.id, name: ref.name, change: .blocked(reason: reason))
         case .write(let transformed):
-            let sourceDictionary = ClassicTransformer.comparing(
-                dictionary(from: transformed, isClassic: type.api.isClassic), typeKey: type.key)
+            var sourceDictionary: [String: Any]
+            do {
+                sourceDictionary = ClassicTransformer.comparing(
+                    try dictionary(from: transformed, isClassic: type.api.isClassic), typeKey: type.key)
+            } catch {
+                return unreadable(type, ref: ref, error, side: "source")
+            }
+            // a Blueprint the source has deployed must be deployed on the
+            // destination too: a deploy that failed or didn't confirm shows
+            // as an Update, and Run deploys it again (the rule "deploy state
+            // mirrors the source"; an undeployed source asks nothing)
+            let mirrorsDeployment: Bool
+            if type.key == "blueprints", case .json(let sourceJson) = payload,
+               MigrationEngine.blueprintDeployment(sourceJson) != .leaveUndeployed {
+                mirrorsDeployment = true
+                sourceDictionary[blueprintDeployedField] = JamfPlatform.BlueprintState.deployed.displayName
+            } else {
+                mirrorsDeployment = false
+            }
             var plan = ObjectPlan(typeKey: type.key, objectId: ref.id, name: ref.name, change: .create,
                                   warnings: transformed.warnings)
             plan.sourceDigest = digest(sourceDictionary)
@@ -265,12 +282,25 @@ actor MigrationPlanner {
                     return ObjectPlan(typeKey: type.key, objectId: ref.id, name: ref.name, change: .blocked(reason: reason),
                                       sourceDigest: plan.sourceDigest)
                 }
+                if let reason = transformed.updateBlockReason {
+                    return ObjectPlan(typeKey: type.key, objectId: ref.id, name: ref.name, change: .blocked(reason: reason),
+                                      sourceDigest: plan.sourceDigest)
+                }
                 return ObjectPlan(typeKey: type.key, objectId: ref.id, name: ref.name,
                                   change: .update(destId: existingDestId), warnings: transformed.warnings,
                                   sourceDigest: plan.sourceDigest, plannedDependencies: plan.plannedDependencies)
             }
-            let destDictionary = ClassicTransformer.comparing(
-                dictionary(from: normalizedDest, isClassic: type.api.isClassic), typeKey: type.key)
+            var destDictionary: [String: Any]
+            do {
+                destDictionary = ClassicTransformer.comparing(
+                    try dictionary(from: normalizedDest, isClassic: type.api.isClassic), typeKey: type.key)
+            } catch {
+                return unreadable(type, ref: ref, error, side: "destination")
+            }
+            if mirrorsDeployment, case .json(let destJson) = destPayload {
+                destDictionary[blueprintDeployedField] = (MigrationEngine.blueprintState(destJson)
+                                                          ?? .notDeployed).displayName
+            }
             plan.destDigest = digest(destDictionary)
             // Settings › Secrets values never go into the plan: only that the field differs
             let diff = PayloadDiff.hidingSecrets(PayloadDiff.diff(source: sourceDictionary, destination: destDictionary),
@@ -286,6 +316,12 @@ actor MigrationPlanner {
                 return ObjectPlan(typeKey: type.key, objectId: ref.id, name: ref.name, change: .blocked(reason: reason),
                                   sourceDigest: plan.sourceDigest, destDigest: plan.destDigest)
             }
+            // an update that would replace a password Jamf Pro doesn't return
+            // is never written (only when there is something to update)
+            if let reason = transformed.updateBlockReason {
+                return ObjectPlan(typeKey: type.key, objectId: ref.id, name: ref.name, change: .blocked(reason: reason),
+                                  sourceDigest: plan.sourceDigest, destDigest: plan.destDigest)
+            }
             // benchmarks have no update endpoint: delete and recreate
             let change: PlannedChange = type.key == "compliancebenchmarks"
                 ? .replace(destId: existingDestId) : .update(destId: existingDestId)
@@ -294,6 +330,19 @@ actor MigrationPlanner {
                               sourceDigest: plan.sourceDigest, destDigest: plan.destDigest,
                               plannedDependencies: plan.plannedDependencies)
         }
+    }
+
+    /// The compared-only field that carries a Blueprint's deploy state
+    /// (never written: the transform strips `deploymentState`).
+    static let blueprintDeployedField = "deploymentState"
+
+    /// An object whose payload couldn't be read on one side: Blocked as a
+    /// read failure, so Verify reports its type as not checked.
+    private static func unreadable(_ type: ObjectType, ref: ObjectRef, _ error: Error, side: String) -> ObjectPlan {
+        var entry = ObjectPlan(typeKey: type.key, objectId: ref.id, name: ref.name,
+                               change: .blocked(reason: "On the \(side): \(error.localizedDescription)"))
+        entry.isReadFailure = true
+        return entry
     }
 
     /// The device group types whose groups Blueprints and Benchmarks scope
@@ -418,8 +467,14 @@ actor MigrationPlanner {
             guard case .json(let json)? = try? await ObjectLister.detail(type, id: ref.id, on: dest) else {
                 return "Its access couldn’t be read, so it could be the last administrator."
             }
-            return isFullAdministrator(accessLevel: json["accessLevel"] as? String,
-                                            privilegeSet: json["privilegeLevel"] as? String)
+            let accessLevel = json["accessLevel"] as? String
+            if let reason = isFullAdministrator(accessLevel: accessLevel, privilegeSet: json["privilegeLevel"] as? String) {
+                return reason
+            }
+            // group-based access: its rights come from its groups, which
+            // only the groups list (they name their members)
+            guard isGroupBasedAccess(accessLevel) else { return nil }
+            return await groupAdministratorReason(member: ref.name, on: dest)
         case "jamfgroups":
             guard case .xml(let xml)? = try? await ObjectLister.detail(type, id: ref.id, on: dest) else {
                 return "Its access couldn’t be read, so it could hold the last administrator."
@@ -429,6 +484,34 @@ actor MigrationPlanner {
         default:
             return nil
         }
+    }
+
+    /// Whether an account's access level is "Group Based Access" (Jamf Pro
+    /// API `GroupBasedAccess`).
+    static func isGroupBasedAccess(_ accessLevel: String?) -> Bool {
+        (accessLevel ?? "").lowercased().filter(\.isLetter).hasPrefix("groupbased")
+    }
+
+    /// Why an account with group-based access is kept: it is a member of a
+    /// group that is kept (full access with the Administrator privilege set,
+    /// or access not stated), or the groups couldn't be read, so it could
+    /// be the last administrator. Nil when no kept group names it.
+    static func groupAdministratorReason(member name: String, on dest: JamfPlatform.Client) async -> String? {
+        let unreadable = "Its access comes from groups that couldn’t be read, so it could be the last administrator."
+        guard let groupType = ObjectRegistry.type("jamfgroups"),
+              let groups = try? await ObjectLister.list(groupType, on: dest) else { return unreadable }
+        for group in groups {
+            guard case .xml(let xml)? = try? await ObjectLister.detail(groupType, id: group.id, on: dest) else {
+                return unreadable
+            }
+            guard isFullAdministrator(accessLevel: ClassicXML.text(of: "access_level", in: xml),
+                                      privilegeSet: ClassicXML.text(of: "privilege_set", in: xml)) != nil else { continue }
+            let members = ClassicXML.values(of: "name", in: ClassicXML.value(of: "members", in: xml)).map(ClassicXML.unescape)
+            if members.contains(where: { $0.caseInsensitiveCompare(name) == .orderedSame }) {
+                return "A member of the group “\(group.name)”, which is kept: delete mode never removes the accounts that keep the tenant reachable."
+            }
+        }
+        return nil
     }
 
     /// Whether `name` is the account a direct connection signs in with (Jamf
@@ -462,7 +545,7 @@ actor MigrationPlanner {
     static func isFullAdministrator(accessLevel: String?, privilegeSet: String?) -> String? {
         switch administratorAccess(accessLevel: accessLevel, privilegeSet: privilegeSet) {
         case .unreadable: "Its access couldn’t be read, so it could be the last administrator."
-        case .full: "A full-access administrator: Wipe never removes the accounts that keep the tenant reachable."
+        case .full: "A full-access administrator: delete mode never removes the accounts that keep the tenant reachable."
         case nil: nil
         }
     }
@@ -507,9 +590,9 @@ actor MigrationPlanner {
         }
     }
 
-    private static func dictionary(from object: TransformedObject, isClassic: Bool) -> [String: Any] {
+    private static func dictionary(from object: TransformedObject, isClassic: Bool) throws -> [String: Any] {
         if isClassic {
-            return XMLDictionary.parse(String(decoding: object.body, as: UTF8.self))
+            return try XMLDictionary.parse(String(decoding: object.body, as: UTF8.self))
         }
         return (try? JSONSerialization.jsonObject(with: object.body) as? [String: Any]) ?? [:]
     }

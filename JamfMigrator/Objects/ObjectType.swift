@@ -365,7 +365,9 @@ enum ObjectRegistry {
                    api: .pro(version: 3, resource: "mobile-device-prestages"), listShape: .proPaginated,
                    access: .crud("prestage-enrollments", read: .readMobileDevicePreStageEnrollments, create: .createMobileDevicePreStageEnrollments, update: .updateMobileDevicePreStageEnrollments, delete: .deleteMobileDevicePreStageEnrollments),
                    nameKey: "displayName",
-                   dependencies: ["sites", "mobiledeviceconfigurationprofiles", "enrollmentcustomizations"]),
+                   // its location information names a building and a department
+                   dependencies: ["sites", "buildings", "departments",
+                                  "mobiledeviceconfigurationprofiles", "enrollmentcustomizations"]),
 
         // step 11 (platform namespace: gateway only; pattern is
         // /{namespace}/v{n}/{resource} — the gateway answers a wrong path with

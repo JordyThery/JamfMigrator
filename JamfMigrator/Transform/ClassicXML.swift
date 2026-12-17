@@ -13,7 +13,10 @@ enum ClassicXML {
 
     /// Removes every occurrence of `<tag>…</tag>` (and self-closing `<tag/>`).
     static func strippingTag(_ tag: String, from xml: String) -> String {
-        var result = replacing(pattern: "<\(tag)>(.|\\n|\\r)*?</\(tag)>", in: xml, with: "")
+        // `.` matches newlines here; a plain lazy `.*?` keeps no
+        // backtracking state per character, so a very large block (a
+        // search listing thousands of computers) is still stripped
+        var result = replacing(pattern: "<\(tag)>.*?</\(tag)>", in: xml, with: "")
         result = replacing(pattern: "<\(tag)/>", in: result, with: "")
         result = replacing(pattern: "<\(tag) [^>]*/>", in: result, with: "")
         return result

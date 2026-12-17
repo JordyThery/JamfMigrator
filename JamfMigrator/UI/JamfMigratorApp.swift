@@ -6,6 +6,7 @@
 //  Settings windows, and the menu commands.
 //
 
+import AppKit
 import JTKit
 import SwiftUI
 
@@ -13,6 +14,8 @@ import SwiftUI
 struct JamfMigratorApp: App {
 
     @State private var appState = AppState.forLaunch()
+    /// Asks before quitting while a run writes.
+    @NSApplicationDelegateAdaptor private var appDelegate: AppDelegate
     /// Brings the main window back for a menu command chosen while it's closed.
     @Environment(\.openWindow) private var openWindow
     @State private var updates = UpdateChecker(
@@ -33,6 +36,7 @@ struct JamfMigratorApp: App {
                 .environment(appState.demo)
                 // a sandbox run (UI tests) makes no update check
                 .task { if !appState.demo.isSandbox { await updates.checkAutomatically() } }
+                .onAppear { appDelegate.appState = appState }
         }
         .commands {
             AppInfoCommands(appName: "Jamf Migrator") { updates.checkManually() }
@@ -133,4 +137,40 @@ struct JamfMigratorApp: App {
             .environment(appState.demo)
         }
     }
+}
+
+/// Quitting while a run writes: asks first, with Cancel as the default; Stop
+/// and Quit stops the run after the object it is writing (as Stop does),
+/// saves the run report, then quits. Quitting mid-request would leave that
+/// object in an unknown state and save no report.
+@MainActor
+final class AppDelegate: NSObject, NSApplicationDelegate {
+
+    weak var appState: AppState?
+
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        guard let appState, appState.isRunning else { return .terminateNow }
+        let alert = NSAlert()
+        alert.alertStyle = .warning
+        alert.messageText = Self.quitTitle(tenant: appState.destTenant?.name)
+        alert.informativeText = Self.quitMessage
+        alert.addButton(withTitle: "Cancel")
+        let quit = alert.addButton(withTitle: "Stop and Quit")
+        quit.hasDestructiveAction = true
+        guard alert.runModal() == .alertSecondButtonReturn else { return .terminateCancel }
+        if !appState.isStopping { appState.cancel() }
+        Task { @MainActor [weak appState] in
+            while appState?.isRunning == true {
+                try? await Task.sleep(for: .milliseconds(100))
+            }
+            sender.reply(toApplicationShouldTerminate: true)
+        }
+        return .terminateLater
+    }
+
+    static func quitTitle(tenant: String?) -> String {
+        "Stop the run on \(tenant ?? "the destination") and quit?"
+    }
+
+    static let quitMessage = "Jamf Migrator stops after the object it is writing, saves the run report, then quits. After reopening, Preview again to carry on."
 }
