@@ -1,5 +1,20 @@
 # Changelog
 
+## 1.4.1 — Unreleased
+
+- Updating an existing LDAP server, directory binding or PreStage with a manual Recovery Lock no longer replaces its password with a placeholder. Such an update waits until the password is set in Settings › Secrets, and Preview says so. A policy that sets a local account password is no longer updated, so the password set on the destination stays; change such a policy in Jamf Pro. New objects are still created with a placeholder password, with a warning.
+- Mobile device PreStages keep their building and department.
+- An object whose details can’t be read is shown as not checked, instead of as unchanged.
+- A Blueprint that is deployed on the source but not on the destination is shown as an update, and Run deploys it again. A Blueprint’s division is no longer copied.
+- Delete mode and Wipe Tenant keep accounts whose access comes from a kept administrator group.
+- Quitting during a run asks first, then stops after the object being written and saves the run report.
+- Clone Tenant’s connection check says it checked that both tenants can read the selected types, says when it couldn’t tell whether the destination is empty, and no longer calls a new tenant “not empty” because of its settings, accounts or built-in groups.
+- A plan with only blocked objects says so, instead of “Nothing to do”. Preview’s notes describe what a run will do.
+- Clone Tenant warns when single sign-on is already on at the destination.
+- A delete that Jamf Pro carried out on an earlier attempt is no longer reported as failed.
+- Return confirms the main button in Clone Tenant and on Wipe Tenant’s last step.
+- Backups and exports work with tenant and object names that contain a slash or are very long.
+
 ## 1.4.0 — 2026-12-03
 
 - Preview, Verify, Wipe Tenant’s backup and Clone Tenant’s connection check can be stopped with Stop (⌘.), next to their progress or at the bottom of the wizard. They only read, so stopping writes nothing to the tenants; Preview Again, Verify Again or a new backup starts over. A stopped backup is removed, so Wipe Tenant still asks for a complete one.
