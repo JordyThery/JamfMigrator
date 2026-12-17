@@ -233,6 +233,7 @@ struct WipeWizard: View {
                     }
                     Button("Done") { dismiss() }
                         .buttonStyle(.borderedProminent)
+                        .keyboardShortcut(.defaultAction)
                 }
             }
         }

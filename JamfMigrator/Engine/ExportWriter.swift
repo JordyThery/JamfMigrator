@@ -171,6 +171,25 @@ struct ExportWriter: Sendable {
         return result + source.substring(from: last)
     }
 
+    /// A name as one path component: a "/" can't nest folders, and it is
+    /// cut to a length every file system takes (255 bytes, with room for
+    /// the id and the extension the caller adds; the id keeps it unique).
+    static func safeFileName(_ name: String, maxBytes: Int = 200) -> String {
+        var safe = name.replacingOccurrences(of: "/", with: ":")
+        while safe.utf8.count > maxBytes { safe.removeLast() }
+        return safe
+    }
+
+    /// A folder's date and time stamp, the same whatever the system's
+    /// calendar and region.
+    static func folderStamp(_ date: Date = Date()) -> String {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.calendar = Calendar(identifier: .gregorian)
+        formatter.dateFormat = "yyyyMMdd-HHmmss"
+        return formatter.string(from: date)
+    }
+
     private func folder(type: ObjectType, kind: String) -> URL {
         root.appendingPathComponent(type.key, isDirectory: true)
             .appendingPathComponent(kind, isDirectory: true)
@@ -179,8 +198,7 @@ struct ExportWriter: Sendable {
     private func write(_ payload: Data, to folder: URL, ref: ObjectRef, isXML: Bool) -> Bool {
         do {
             try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-            let safeName = ref.name.replacingOccurrences(of: "/", with: ":")
-            let url = folder.appendingPathComponent("\(safeName)-\(ref.id).\(isXML ? "xml" : "json")")
+            let url = folder.appendingPathComponent("\(Self.safeFileName(ref.name))-\(ref.id).\(isXML ? "xml" : "json")")
             try payload.write(to: url, options: .atomic)
             return true
         } catch {

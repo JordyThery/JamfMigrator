@@ -374,3 +374,68 @@ struct ConnectionCheckLinesTests {
         #expect(AppState.preflightAnnouncement(Self.report([:])).contains("can read every selected type"))
     }
 }
+
+// MARK: - Smaller fixes
+
+struct SmallerFixesTests {
+
+    @Test("A repeated DELETE that finds the object gone counts as done")
+    func deletesRepeatSafely() {
+        #expect(HTTPMethod.delete.repeating == .safeNotFoundIsDone)
+        #expect(HTTPMethod.put.repeating == .safe)
+        #expect(HTTPMethod.post.repeating == .standard)
+    }
+
+    @Test("Backup and export names: no nested folders, a length every disk takes, a fixed calendar")
+    func fileNames() {
+        #expect(ExportWriter.safeFileName("Site A/B") == "Site A:B")
+        let long = String(repeating: "é", count: 300)
+        #expect(ExportWriter.safeFileName(long).utf8.count <= 200)
+        let date = Date(timeIntervalSince1970: 0)
+        #expect(ExportWriter.folderStamp(date).count == "19700101-000000".count)
+        #expect(ExportWriter.folderStamp(date).allSatisfy { $0.isASCII })
+    }
+
+    @Test("Nothing to run with Blocked rows doesn't say the destination matches")
+    func blockedIsNotNothingToDo() {
+        let blocked = ObjectPlan(typeKey: "scripts", objectId: "1", name: "A", change: .blocked(reason: "x"))
+        let plan = MigrationPlan(mode: .copy, entries: [blocked], typeKeys: ["scripts"])
+        #expect(plan.outcomeLine(checkedChanges: 0) == "Nothing to run: 1 object is blocked. Select a type to see why.")
+        let clean = MigrationPlan(mode: .copy, entries: [], typeKeys: [])
+        #expect(clean.blockedNothingToRunLine == nil)
+    }
+
+    @Test("A static group Update says the destination keeps its members")
+    func staticGroupUpdateWording() throws {
+        let type = try #require(ObjectRegistry.type("staticcomputergroups"))
+        guard case .write(let update) = ProTransformer.transform(type: type, json: ["name": "G"],
+                                                                  context: TransformContext(action: .update(destId: "2"))),
+              case .write(let create) = ProTransformer.transform(type: type, json: ["name": "G"], context: TransformContext()) else {
+            Issue.record("expected writes")
+            return
+        }
+        #expect(update.warnings.contains { $0.contains("keeps its members") })
+        #expect(create.warnings.contains { $0.contains("created empty") })
+    }
+
+    @Test("Single sign-on already on at the destination is called out")
+    func ssoOnAtTheDestination() throws {
+        let type = try #require(ObjectRegistry.type("sso"))
+        var context = TransformContext(action: .update(destId: "1"))
+        context.destEnabledFlags = ["ssoEnabled"]
+        guard case .write(let object) = ProTransformer.transform(type: type, json: ["ssoEnabled": true], context: context) else {
+            Issue.record("expected a write")
+            return
+        }
+        #expect(object.warnings.contains { $0.hasPrefix("Single sign-on is on at the destination") })
+    }
+
+    @Test("A large Classic block is still stripped")
+    func largeBlockIsStripped() {
+        let computers = String(repeating: "<computer><id>1</id><name>Mac</name></computer>\n", count: 20_000)
+        let xml = "<advanced_computer_search><name>S</name><computers>\(computers)</computers></advanced_computer_search>"
+        let out = ClassicXML.strippingTag("computers", from: xml)
+        #expect(!out.contains("<computer>"))
+        #expect(out.contains("<name>S</name>"))
+    }
+}

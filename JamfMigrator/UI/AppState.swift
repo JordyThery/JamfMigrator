@@ -1302,10 +1302,8 @@ final class AppState {
         backupResult = nil
         readGeneration += 1
         let generation = readGeneration
-        let formatter = DateFormatter()
-        formatter.dateFormat = "yyyyMMdd-HHmmss"
         let folder = dataDirectory.appendingPathComponent("backups", isDirectory: true)
-        let name = "\(destTenant.name)-\(formatter.string(from: Date()))"
+        let name = "\(ExportWriter.safeFileName(destTenant.name, maxBytes: 150))-\(ExportWriter.folderStamp())"
         // every backup gets its own folder, never one a stopped backup may
         // still be writing to (and removes afterwards)
         var root = folder.appendingPathComponent(name, isDirectory: true)
@@ -1433,11 +1431,9 @@ final class AppState {
 
     private func exportWriterIfEnabled() -> ExportWriter? {
         guard exportOnRun else { return nil }
-        let formatter = DateFormatter()
-        formatter.dateFormat = "yyyyMMdd-HHmmss"
         let root = dataDirectory
             .appendingPathComponent("exports", isDirectory: true)
-            .appendingPathComponent(formatter.string(from: Date()), isDirectory: true)
+            .appendingPathComponent(ExportWriter.folderStamp(), isDirectory: true)
         return ExportWriter(root: root)
     }
 }

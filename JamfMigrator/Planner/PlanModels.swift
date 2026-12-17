@@ -155,6 +155,15 @@ struct MigrationPlan: Sendable, Codable {
         if changeCount > 0 {
             return "Every change is unchecked. Check the objects to include in the run."
         }
+        if let blocked = blockedNothingToRunLine { return blocked }
         return mode == .copy ? "Nothing to do — the destination already matches." : "Nothing to delete."
+    }
+
+    /// A copy plan with nothing to run but Blocked rows: it doesn't say the
+    /// destination matches. Nil otherwise.
+    var blockedNothingToRunLine: String? {
+        let blocked = counts.blocked
+        guard mode == .copy, changeCount == 0, blocked > 0 else { return nil }
+        return "Nothing to run: \(Plural.count(blocked, "object")) \(blocked == 1 ? "is" : "are") blocked. Select a type to see why."
     }
 }

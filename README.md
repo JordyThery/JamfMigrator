@@ -31,7 +31,7 @@ app for macOS 26 on top of the Jamf Platform API and the Jamf Pro APIs.
 
 Download `JamfMigrator-<version>.zip` from
 [Releases](https://github.com/JordyThery/JamfMigrator/releases/latest), unzip
-it, and move Jamf Migrator to Applications. It's signed with Developer ID and
+it, and move Jamf Migrator to Applications. It’s signed with Developer ID and
 notarized.
 
 ## Connections
@@ -103,15 +103,20 @@ API roles and clients, and package files below.
   attached files aren’t (the run report warns).
 - **Secrets the API won’t return**: the directory binding, LDAP, file share
   (read/write and read-only) and PreStage Recovery Lock passwords are taken
-  from **Settings › Secrets** (or written as a placeholder); PreStage admin,
-  SMTP, single sign-on and webhook passwords must be re-entered on the
-  destination.
+  from **Settings › Secrets**. Without one, a new object is created with a
+  placeholder password (the row warns; change it on the destination), but an
+  existing one is never updated with it: such an Update of an LDAP server,
+  directory binding or PreStage with a manual Recovery Lock is Blocked until
+  the password is in Settings › Secrets. A policy that sets a local account
+  password is created with a placeholder and never updated (its password
+  can’t be read); change it in Jamf Pro. PreStage admin, SMTP, single sign-on
+  and webhook passwords must be re-entered on the destination.
 - **Inventory**: computers and mobile devices are out of scope, so static
   groups are created empty.
 - FileVault escrow profiles, Apple School Manager classes and patch-service
   extension attributes are Blocked by design.
 - **The accounts that keep the destination reachable**: a copy never changes
-  the account the destination's direct connection signs in with, or a
+  the account the destination’s direct connection signs in with, or a
   destination Jamf Pro account or group with full access and the
   Administrator privilege set; Preview shows them as Blocked, with the reason.
 
@@ -135,6 +140,9 @@ API roles and clients, and package files below.
    the mappings changed since Preview, Run stops before writing it and asks for
    a new Preview. Stop a run (it then shows as stopped, with how far it got) or
    lose the connection, and **Resume Run** carries on with the same plan.
+   The plan lives only while the app is open: after quitting, Preview again
+   (what was already copied shows as Unchanged). Quitting during a run asks
+   first, then stops after the object being written and saves the report.
    When Run is off, the reason shows at the top of the object list and at the
    bottom of the window.
 5. After a run that carried out its whole plan, the window says **Run
@@ -148,13 +156,14 @@ Every run, also a stopped one, saves a report to the **Run Reports** folder;
 **Show Report in Finder** in the run window opens it. Turn on **Settings ›
 Export** to save every source payload and every written payload per run;
 passwords, password hashes, Settings › Secrets values and license serial
-numbers are replaced by `<redacted>` in those files, and in Wipe Tenant's
+numbers are replaced by `<redacted>` in those files, and in Wipe Tenant’s
 backup. Everything else, script contents included, is kept as it is.
 
 ### Clone Tenant
 
 The toolbar’s **Clone Tenant** button runs the guided flow: Connect (checks
-both tenants and their permissions) → Prepare (manual checklist, ADE and
+that both tenants answer and can read every selected type; write permissions
+can’t be checked without writing) → Prepare (manual checklist, ADE and
 distribution point mapping, secrets) → Preview → Run → **Verify**, which plans
 again and shows that a second run would write nothing. The connection check,
 Preview and Verify only read: **Stop** at the bottom of the wizard ends them, and
@@ -162,10 +171,10 @@ Preview and Verify only read: **Stop** at the bottom of the wizard ends them, an
 
 ### Delete mode and Wipe Tenant
 
-**⌘D**, **Migration › Enter Delete Mode** or the toolbar's Copy/Delete switch
+**⌘D**, **Migration › Enter Delete Mode** or the toolbar’s Copy/Delete switch
 turns on delete mode for the session (the app always starts in Copy): a red
 banner names the tenant and offers **Switch to Copy**, Run turns red, and every
-run confirms with the tenant name and counts. In delete mode the toolbar's red
+run confirms with the tenant name and counts. In delete mode the toolbar’s red
 **Wipe Tenant** button deletes every selected object type from a tenant behind
 gates that must all pass, in order: delete mode is on, the tenant isn’t
 Protected, a Preview, a verified backup made for that Preview (skippable only
@@ -174,10 +183,13 @@ backup), and typing the tenant’s name. **Stop** ends the Preview or the backup
 a stopped backup is removed, so the backup gate stays closed until a complete
 one is made. Deletes run in
 reverse dependency order, retry objects held by dependencies, and end with a
-report of anything left behind, with Jamf Pro's reason. Delete mode never
-removes the account a direct connection signs in with, or a Jamf Pro account or
-group with full access and the Administrator privilege set; each account is
-checked again right before its delete.
+report of anything left behind, with Jamf Pro’s reason. Delete mode never
+removes the account a direct connection signs in with, a Jamf Pro account or
+group with full access and the Administrator privilege set, or an account with
+group-based access that is a member of such a group; each account is checked
+again right before its delete. An account whose access is a Custom privilege
+set is not kept, even if that set holds every privilege: keep such an account
+out of the selection.
 
 ### Demo Mode
 
@@ -226,7 +238,7 @@ zip, quit, and swap the app in Applications.
 - Tenants, journals, backups, exports and run reports:
   `~/Library/Containers/be.jordythery.jamfmigrator/Data/Library/Application Support/JamfMigrator/`
 - Settings (the Source and Destination, the type selection, Settings › Export
-  and the mappings) are kept in the app's preferences; secrets in the Keychain.
+  and the mappings) are kept in the app’s preferences; secrets in the Keychain.
 
 ## Network and sandbox
 
@@ -234,9 +246,9 @@ The app contacts only:
 
 - `us.api.jamfcloud.com`, `eu.api.jamfcloud.com` or `apac.api.jamfcloud.com`
   (the tenant's region) for the Jamf Platform API
-- each tenant's own Jamf Pro server, for a direct connection
-- `api.github.com` and GitHub's release downloads, for the update check
-- the Self Service icon addresses the source tenant returns (Jamf's icon
+- each tenant’s own Jamf Pro server, for a direct connection
+- `api.github.com` and GitHub’s release downloads, for the update check
+- the Self Service icon addresses the source tenant returns (Jamf’s icon
   CDN), over https only, to copy icons
 
 The app is sandboxed: outgoing network connections, and files you choose in a

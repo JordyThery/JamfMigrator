@@ -60,6 +60,11 @@ enum ProTransformer {
                     out[key] = false
                     keptOff.append(key)
                 }
+                // switches already on at the destination: its working
+                // configuration is replaced by the source's settings
+                if !context.destEnabledFlags.isEmpty {
+                    warnings.append("Single sign-on is on at the destination; this copy replaces its settings there with the source’s.")
+                }
                 if !keptOff.isEmpty {
                     warnings.append("Single sign-on stays off on the destination (\(keptOff.sorted().joined(separator: ", "))); switch it on there once its identity provider and certificates are set up.")
                 }
@@ -121,7 +126,11 @@ enum ProTransformer {
             if type.key == "staticcomputergroups", case .create = context.action {
                 out["assignments"] = [String]()
             }
-            warnings.append("Static group members are inventory records and aren’t copied; the group is created empty.")
+            if case .create = context.action {
+                warnings.append("Static group members are inventory records and aren’t copied; the group is created empty.")
+            } else {
+                warnings.append("Static group members are inventory records and aren’t copied; the destination group keeps its members.")
+            }
 
         case "advancedmobiledevicesearches":
             remapSite(&out, context: context, warnings: &warnings)
@@ -152,7 +161,7 @@ enum ProTransformer {
             } else {
                 out["categoryId"] = "-1"
                 if let categoryName {
-                    warnings.append("Category “\(categoryName)” doesn’t exist on the destination; the object was created without one.")
+                    warnings.append("Category “\(categoryName)” doesn’t exist on the destination; the object is written without one.")
                 }
             }
             out["categoryName"] = nil
@@ -170,7 +179,7 @@ enum ProTransformer {
                 if let destPackageId = context.destId("packages", named: packageName) {
                     updatedPackages.append(["packageId": destPackageId, "version": "\(package["version"] ?? "")"])
                 } else {
-                    warnings.append("Patch package “\(packageName)” doesn’t exist on the destination and was dropped.")
+                    warnings.append("Patch package “\(packageName)” doesn’t exist on the destination and is left out.")
                 }
             }
             out["packages"] = updatedPackages
@@ -201,7 +210,7 @@ enum ProTransformer {
                     out["smartGroupId"] = nil
                     out["enabled"] = false
                     let groupLabel = smartGroupName.isEmpty ? "with id \(smartGroupId)" : "“\(smartGroupName)”"
-                    warnings.append("Smart group \(groupLabel) doesn’t exist on the destination; the deployment was created without a scope and disabled.")
+                    warnings.append("Smart group \(groupLabel) doesn’t exist on the destination; the deployment is written without a scope and turned off.")
                 }
             } else {
                 // the server stores "no group" as -1; normalize absent to match
@@ -220,7 +229,7 @@ enum ProTransformer {
                     if let destCategoryId = context.destId("categories", named: name) {
                         updated.append(["id": destCategoryId, "featured": category["featured"] ?? false])
                     } else {
-                        warnings.append("Self Service category “\(name)” doesn’t exist on the destination and was dropped.")
+                        warnings.append("Self Service category “\(name)” doesn’t exist on the destination and is left out.")
                     }
                 }
                 selfService["categories"] = updated.isEmpty ? nil : updated
@@ -334,7 +343,7 @@ enum ProTransformer {
                 out["enrollmentCustomizationId"] = destId
             } else {
                 out["enrollmentCustomizationId"] = "0"
-                warnings.append("The enrollment customization doesn’t exist on the destination and was cleared.")
+                warnings.append("The enrollment customization doesn’t exist on the destination and is cleared.")
             }
         }
 
@@ -356,7 +365,7 @@ enum ProTransformer {
                 out[key] = destId
             } else {
                 out[key] = nil
-                warnings.append("The \(profileLabels[key] ?? key) doesn’t exist on the destination and was cleared.")
+                warnings.append("The \(profileLabels[key] ?? key) doesn’t exist on the destination and is cleared.")
             }
         }
 
@@ -529,7 +538,7 @@ enum ProTransformer {
             json[idKey] = destId
         } else {
             json[idKey] = "-1"
-            warnings.append("The \(label) doesn’t exist on the destination and was cleared.")
+            warnings.append("The \(label) doesn’t exist on the destination and is cleared.")
         }
     }
 
@@ -544,7 +553,7 @@ enum ProTransformer {
                let destId = context.destId(lookupType, named: name) {
                 remapped.append(destId)
             } else {
-                warnings.append("A \(label) referenced by the PreStage doesn’t exist on the destination and was dropped.")
+                warnings.append("A \(label) referenced by the PreStage doesn’t exist on the destination and is left out.")
             }
         }
         json[key] = remapped
@@ -558,7 +567,7 @@ enum ProTransformer {
             if !sourceId.isEmpty && sourceId != "-1" && sourceId != "<null>" {
                 name = context.sourceName("categories", id: sourceId)
                 if name == nil {
-                    warnings.append("The category couldn’t be found on the source; the object was created without one.")
+                    warnings.append("The category couldn’t be found on the source; the object is written without one.")
                 }
             }
         }
@@ -571,7 +580,7 @@ enum ProTransformer {
             json["categoryId"] = destId
             if json["categoryName"] != nil { json["categoryName"] = name }
         } else {
-            warnings.append("Category “\(name)” doesn’t exist on the destination; the object was created without one.")
+            warnings.append("Category “\(name)” doesn’t exist on the destination; the object is written without one.")
             json["categoryId"] = "-1"
             json["categoryName"] = nil
         }
@@ -588,7 +597,7 @@ enum ProTransformer {
            let destSiteId = context.destId("sites", named: siteName) {
             json["siteId"] = destSiteId
         } else {
-            warnings.append("The site doesn’t exist on the destination; the object was created without one.")
+            warnings.append("The site doesn’t exist on the destination; the object is written without one.")
             json["siteId"] = "-1"
         }
     }

@@ -306,7 +306,7 @@ enum ClassicTransformer {
                 if out.contains("<vpp>") {
                     out = ClassicXML.replacing(pattern: "<vpp>(.*?)</vpp>", in: out,
                                                with: "<vpp><assign_vpp_device_based_licenses>false</assign_vpp_device_based_licenses><vpp_admin_account_id>-1</vpp_admin_account_id></vpp>")
-                    warnings.append("VPP assignment was reset; licenses belong to the destination tenant’s own token.")
+                    warnings.append("VPP assignment is reset; licenses belong to the destination tenant’s own token.")
                 }
             }
             // names that start with a space lose it on create

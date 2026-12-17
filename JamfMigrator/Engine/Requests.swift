@@ -21,6 +21,18 @@ enum HTTPMethod: String, Sendable {
     /// twice does no harm: JTKit retries them after a server error, as it
     /// does reads.
     var isIdempotent: Bool { self == .get || self == .put || self == .delete }
+
+    /// How JTKit may repeat it. A DELETE repeated after a server error or a
+    /// network drop that answers 404 was done by the earlier attempt, so it
+    /// counts as deleted (JTKit's `.safeNotFoundIsDone`; a 404 on the first
+    /// attempt is still an error).
+    var repeating: HTTPRequest.Repeating {
+        switch self {
+        case .delete: .safeNotFoundIsDone
+        case .get, .put: .safe
+        case .post, .patch: .standard
+        }
+    }
 }
 
 /// JamfMigrator's requests on JTKit's client for one tenant: the platform API
@@ -57,7 +69,7 @@ extension JamfPlatform.Client {
                                    accept: accept,
                                    contentType: contentType,
                                    headers: method.isWrite ? ["Accept-Encoding": "identity"] : [:],
-                                   repeating: method.isIdempotent ? .safe : .standard,
+                                   repeating: method.repeating,
                                    withholdsContents: withholdsContents),
                        privileges: privileges)
     }

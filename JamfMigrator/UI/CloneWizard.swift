@@ -308,6 +308,7 @@ private struct ConnectStep: View {
                 } else if appState.preflight == nil {
                     Button("Test Connections") { runPreflight() }
                         .buttonStyle(.borderedProminent)
+                        .keyboardShortcut(.defaultAction)
                         .disabled(appState.destTenant == nil || appState.sourceTenant == nil)
                 } else {
                     Button("Test Again") { runPreflight() }
@@ -315,6 +316,7 @@ private struct ConnectStep: View {
                     // user's call
                     Button(appState.preflight?.hasWarnings == true ? "Continue Anyway" : "Continue") { next() }
                         .buttonStyle(.borderedProminent)
+                        .keyboardShortcut(.defaultAction)
                         .disabled(!(appState.preflight?.isReady ?? false))
                 }
             }
@@ -412,6 +414,7 @@ private struct PrepareStep: View {
                 // Preview must use the mappings proposed for this pair
                 Button("Continue") { next() }
                     .buttonStyle(.borderedProminent)
+                    .keyboardShortcut(.defaultAction)
                     .disabled(appState.isLoadingMappings)
                     .help(appState.isLoadingMappings ? "Waiting for the ADE instances and distribution points of both tenants." : "Goes on to Preview with these mappings.")
             }
@@ -469,11 +472,13 @@ private struct PreviewStep: View {
                 } else if appState.plan == nil {
                     Button(appState.previewStopped ? "Preview Again" : "Preview") { appState.preview() }
                         .buttonStyle(.borderedProminent)
+                        .keyboardShortcut(.defaultAction)
                         .disabled(!appState.canPreview)
                 } else {
                     Button("Preview Again") { appState.preview() }
                     Button("Continue") { next() }
                         .buttonStyle(.borderedProminent)
+                        .keyboardShortcut(.defaultAction)
                         .disabled(!CloneWizard.canContinue(plan: appState.plan, canRun: appState.canRun))
                 }
             }
@@ -597,6 +602,9 @@ private struct RunStep: View {
                 }
             } else if let plan = appState.plan, plan.hasReadFailures, appState.effectiveChangeCount == 0 {
                 ReadFailureBanner(plan: plan)
+            } else if let blocked = appState.plan?.blockedNothingToRunLine {
+                Label(blocked, systemImage: "exclamationmark.triangle.fill")
+                    .statusColor(.orange)
             } else if appState.plan?.changeCount == 0 {
                 Label("Nothing to do — every object is already on the destination.", systemImage: "checkmark.circle.fill")
                     .statusColor(.green)
@@ -624,21 +632,25 @@ private struct RunStep: View {
                     appState.preview()
                 }
                 .buttonStyle(.borderedProminent)
+                .keyboardShortcut(.defaultAction)
                 .disabled(!appState.canPreview)
             } else if appState.canResume {
                 // stopped before the end, or objects failed: carrying on comes first
                 Button("Continue to Verify") { next() }
                 Button("Resume Run") { showRunConfirmation = true }
                     .buttonStyle(.borderedProminent)
+                    .keyboardShortcut(.defaultAction)
                     .disabled(!appState.canRun)
             } else if appState.report != nil || appState.plan?.changeCount == 0 {
                 // a run of this plan ended (also before the wizard was
                 // reopened), or there was nothing to run
                 Button("Continue to Verify") { next() }
                     .buttonStyle(.borderedProminent)
+                    .keyboardShortcut(.defaultAction)
             } else {
                 Button("Run") { showRunConfirmation = true }
                     .buttonStyle(.borderedProminent)
+                    .keyboardShortcut(.defaultAction)
                     .disabled(!appState.canRun)
             }
         }
@@ -715,6 +727,7 @@ private struct VerifyStep: View {
                 } else if appState.verifyReport == nil {
                     Button(appState.verifyStopped ? "Verify Again" : "Verify") { appState.verify() }
                         .buttonStyle(.borderedProminent)
+                        .keyboardShortcut(.defaultAction)
                 } else {
                     if appState.verifyReport?.isClean == false {
                         Button("Verify Again") { appState.verify() }
@@ -722,6 +735,7 @@ private struct VerifyStep: View {
                     }
                     Button("Done") { done() }
                         .buttonStyle(.borderedProminent)
+                        .keyboardShortcut(.defaultAction)
                 }
             }
         }
