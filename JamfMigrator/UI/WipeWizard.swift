@@ -98,6 +98,11 @@ struct WipeWizard: View {
                         .font(.callout)
                         .foregroundStyle(.secondary)
                     ReadFailureBanner(plan: plan)
+                    if let reason = plan.blockedReason {
+                        StatusLabel(reason, systemImage: "exclamationmark.triangle.fill", color: .red)
+                            .font(.callout)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
                 } else if appState.previewStopped {
                     Label("Preview stopped. Nothing was changed.", systemImage: "stop.circle")
                     Button("Preview Again") { appState.preview() }
@@ -171,7 +176,8 @@ struct WipeWizard: View {
                     started = appState.run()
                 }
                 .disabled(!allGatesPass)
-                .help(allGatesPass ? "Deletes the checked objects from \(tenantName). This can’t be undone." : "Finish the preview and the backup, and type the tenant’s name exactly.")
+                .help(allGatesPass ? "Deletes the checked objects from \(tenantName). This can’t be undone."
+                      : appState.plan?.blockedReason ?? "Finish the preview and the backup, and type the tenant’s name exactly.")
             }
         }
         .formStyle(.grouped)

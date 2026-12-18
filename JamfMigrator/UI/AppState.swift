@@ -626,6 +626,7 @@ final class AppState {
         if previewTypeKeys != plan.typeKeys {
             return "The selected types changed since Preview. Preview again before running."
         }
+        if let reason = plan.blockedReason { return reason }
         if let (entry, needs) = untickedDependency {
             let type = ObjectRegistry.type(needs.typeKey)?.displayName ?? needs.typeKey
             return "“\(entry.name)” needs \(type) › “\(needs.name)”, which this run would create but is unchecked. Check it, or uncheck “\(entry.name)”."

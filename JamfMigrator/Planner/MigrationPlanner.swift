@@ -414,6 +414,9 @@ actor MigrationPlanner {
     /// connection's) and every full-access administrator account or group.
     func planDeletion(typeKeys: Set<String>, signedInUsername: String? = nil) async -> MigrationPlan {
         var plan = MigrationPlan(mode: .delete, typeKeys: typeKeys)
+        // whether a Jamf Pro user account with full access and the
+        // Administrator privilege set stays (decided by Jordy on 2026-12-18)
+        var administrators: [AdministratorStatus] = []
         for type in ObjectRegistry.deletionOrder where typeKeys.contains(type.key) {
             progress?(type.displayName)
             if type.requiresGateway && !dest.supportsPlatformEndpoints {
@@ -429,7 +432,9 @@ actor MigrationPlanner {
                     if DeleteEngine.protectedNames[type.key]?.contains(ref.name) == true {
                         plan.entries.append(ObjectPlan(typeKey: type.key, objectId: ref.id, name: ref.name,
                                                        change: .keep(reason: "Built-in object.")))
-                    } else if let reason = await accountKeepReason(type, ref: ref, signedInUsername: signedInUsername) {
+                    } else if let assessment = await accountAssessment(type, ref: ref, signedInUsername: signedInUsername),
+                              let reason = assessment.keepReason {
+                        if type.key == "jamfusers" { administrators.append(assessment.administrator) }
                         plan.entries.append(ObjectPlan(typeKey: type.key, objectId: ref.id, name: ref.name,
                                                        change: .keep(reason: reason)))
                     } else {
@@ -442,10 +447,39 @@ actor MigrationPlanner {
                                        change: .blocked(reason: error.localizedDescription))
                 entry.isReadFailure = true
                 plan.entries.append(entry)
+                if type.key == "jamfusers" { administrators.append(.unknown) }
             }
+        }
+        if typeKeys.contains("jamfusers") {
+            plan.blockedReason = Self.administratorBlockReason(administrators)
         }
         return plan
     }
+
+    /// Whether an account has full access and the Administrator privilege
+    /// set, directly or through a kept group.
+    enum AdministratorStatus: Sendable {
+        case yes
+        case no
+        /// Its access, or its groups, couldn't be read.
+        case unknown
+    }
+
+    /// Why a delete plan is Blocked (decided by Jordy on 2026-12-18): it
+    /// would leave no Jamf Pro user account with full access and the
+    /// Administrator privilege set, or it can't tell. `kept` holds each
+    /// kept account's status (deleted accounts never qualify: those that do,
+    /// or might, are always kept). Only for a plan that has Jamf Pro user
+    /// accounts in it: groups that qualify are always kept, so deleting
+    /// groups alone never takes the last administrator's access away.
+    static func administratorBlockReason(_ kept: [AdministratorStatus]) -> String? {
+        if kept.contains(.yes) { return nil }
+        if kept.contains(.unknown) { return administratorUnknownReason }
+        return noAdministratorReason
+    }
+
+    static let noAdministratorReason = "This plan would leave the destination without an account with full access and the Administrator privilege set. Give an account that access in Jamf Pro, or leave Jamf user accounts out, then Preview again."
+    static let administratorUnknownReason = "Couldn’t tell whether this plan leaves the destination an account with full access and the Administrator privilege set, because some access couldn’t be read. Preview again, or leave Jamf user accounts out."
 
     /// Why a Jamf Pro account or account group is never deleted, or nil
     /// for any other object: it is the signed-in account, it has full access
@@ -459,28 +493,60 @@ actor MigrationPlanner {
     /// engine right before it deletes an account or group.
     static func accountKeepReason(_ type: ObjectType, ref: ObjectRef, signedInUsername: String?,
                                   on dest: JamfPlatform.Client) async -> String? {
+        if type.key == "jamfusers", isSignedIn(ref.name, signedInUsername) {
+            return signedInKeepReason
+        }
+        return await accountAssessment(type, ref: ref, signedInUsername: signedInUsername, on: dest)?.keepReason
+    }
+
+    private static let signedInKeepReason = "The account this connection signs in with."
+
+    /// Why a Jamf Pro account or group is kept (nil: it is deleted), and
+    /// whether it has full access with the Administrator privilege set.
+    struct AccountAssessment: Sendable {
+        var keepReason: String?
+        var administrator: AdministratorStatus
+    }
+
+    private func accountAssessment(_ type: ObjectType, ref: ObjectRef, signedInUsername: String?) async -> AccountAssessment? {
+        await Self.accountAssessment(type, ref: ref, signedInUsername: signedInUsername, on: dest)
+    }
+
+    /// The assessment of a Jamf Pro account or group read from `dest` now;
+    /// nil for any other object. The signed-in account is read too, so the
+    /// plan knows whether it is an administrator.
+    static func accountAssessment(_ type: ObjectType, ref: ObjectRef, signedInUsername: String?,
+                                  on dest: JamfPlatform.Client) async -> AccountAssessment? {
         switch type.key {
         case "jamfusers":
-            if isSignedIn(ref.name, signedInUsername) {
-                return "The account this connection signs in with."
+            let signedIn = isSignedIn(ref.name, signedInUsername)
+            func assessment(_ reason: String?, _ administrator: AdministratorStatus) -> AccountAssessment {
+                AccountAssessment(keepReason: signedIn ? signedInKeepReason : reason, administrator: administrator)
             }
             guard case .json(let json)? = try? await ObjectLister.detail(type, id: ref.id, on: dest) else {
-                return "Its access couldn’t be read, so it could be the last administrator."
+                return assessment("Its access couldn’t be read, so it could be the last administrator.", .unknown)
             }
             let accessLevel = json["accessLevel"] as? String
-            if let reason = isFullAdministrator(accessLevel: accessLevel, privilegeSet: json["privilegeLevel"] as? String) {
-                return reason
+            let privilegeSet = json["privilegeLevel"] as? String
+            if let reason = isFullAdministrator(accessLevel: accessLevel, privilegeSet: privilegeSet) {
+                let full = administratorAccess(accessLevel: accessLevel, privilegeSet: privilegeSet) == .full
+                return assessment(reason, full ? .yes : .unknown)
             }
             // group-based access: its rights come from its groups, which
             // only the groups list (they name their members)
-            guard isGroupBasedAccess(accessLevel) else { return nil }
-            return await groupAdministratorReason(member: ref.name, on: dest)
+            guard isGroupBasedAccess(accessLevel) else { return assessment(nil, .no) }
+            let group = await groupAdministrator(member: ref.name, on: dest)
+            return assessment(group.reason, group.administrator)
         case "jamfgroups":
             guard case .xml(let xml)? = try? await ObjectLister.detail(type, id: ref.id, on: dest) else {
-                return "Its access couldn’t be read, so it could hold the last administrator."
+                return AccountAssessment(keepReason: "Its access couldn’t be read, so it could hold the last administrator.",
+                                         administrator: .unknown)
             }
-            return isFullAdministrator(accessLevel: ClassicXML.text(of: "access_level", in: xml),
-                                            privilegeSet: ClassicXML.text(of: "privilege_set", in: xml))
+            let accessLevel = ClassicXML.text(of: "access_level", in: xml)
+            let privilegeSet = ClassicXML.text(of: "privilege_set", in: xml)
+            let access = administratorAccess(accessLevel: accessLevel, privilegeSet: privilegeSet)
+            return AccountAssessment(keepReason: isFullAdministrator(accessLevel: accessLevel, privilegeSet: privilegeSet),
+                                     administrator: access == .full ? .yes : access == .unreadable ? .unknown : .no)
         default:
             return nil
         }
@@ -497,21 +563,32 @@ actor MigrationPlanner {
     /// or access not stated), or the groups couldn't be read, so it could
     /// be the last administrator. Nil when no kept group names it.
     static func groupAdministratorReason(member name: String, on dest: JamfPlatform.Client) async -> String? {
+        await groupAdministrator(member: name, on: dest).reason
+    }
+
+    /// The same, and whether the account has full access with the
+    /// Administrator privilege set through its groups: the reason names the
+    /// first kept group that lists it.
+    static func groupAdministrator(member name: String, on dest: JamfPlatform.Client)
+        async -> (reason: String?, administrator: AdministratorStatus) {
         let unreadable = "Its access comes from groups that couldn’t be read, so it could be the last administrator."
         guard let groupType = ObjectRegistry.type("jamfgroups"),
-              let groups = try? await ObjectLister.list(groupType, on: dest) else { return unreadable }
+              let groups = try? await ObjectLister.list(groupType, on: dest) else { return (unreadable, .unknown) }
+        var reason: String?
         for group in groups {
             guard case .xml(let xml)? = try? await ObjectLister.detail(groupType, id: group.id, on: dest) else {
-                return unreadable
+                return (reason ?? unreadable, .unknown)
             }
-            guard isFullAdministrator(accessLevel: ClassicXML.text(of: "access_level", in: xml),
-                                      privilegeSet: ClassicXML.text(of: "privilege_set", in: xml)) != nil else { continue }
+            let access = administratorAccess(accessLevel: ClassicXML.text(of: "access_level", in: xml),
+                                             privilegeSet: ClassicXML.text(of: "privilege_set", in: xml))
+            guard access != nil else { continue }
             let members = ClassicXML.values(of: "name", in: ClassicXML.value(of: "members", in: xml)).map(ClassicXML.unescape)
-            if members.contains(where: { $0.caseInsensitiveCompare(name) == .orderedSame }) {
-                return "A member of the group “\(group.name)”, which is kept: delete mode never removes the accounts that keep the tenant reachable."
-            }
+            guard members.contains(where: { $0.caseInsensitiveCompare(name) == .orderedSame }) else { continue }
+            reason = reason ?? "A member of the group “\(group.name)”, which is kept: delete mode never removes the accounts that keep the tenant reachable."
+            // a group whose access isn't stated: a later one may still be full
+            if access == .full { return (reason, .yes) }
         }
-        return nil
+        return (reason, reason == nil ? .no : .unknown)
     }
 
     /// Whether `name` is the account a direct connection signs in with (Jamf

@@ -74,6 +74,10 @@ struct MigrationPlan: Sendable, Codable {
     /// This Preview: a run journal belongs to one plan, so only Resume Run
     /// of this plan skips what an earlier run of it finished.
     var id = UUID()
+    /// Why the whole plan can't run, e.g. a delete plan that would leave no
+    /// account with full access and the Administrator privilege set
+    /// (`MigrationPlanner.administratorBlockReason`). Nil when it can.
+    var blockedReason: String? = nil
 
     /// Every Create, Update, Replace and Delete row, per registry key: the
     /// ticks right after Preview.

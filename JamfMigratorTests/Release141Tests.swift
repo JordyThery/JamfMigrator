@@ -439,3 +439,96 @@ struct SmallerFixesTests {
         #expect(out.contains("<name>S</name>"))
     }
 }
+
+// MARK: - Delete mode keeps an administrator (decided by Jordy on 2026-12-18)
+
+struct DeletePlanKeepsAnAdministratorTests {
+
+    private static func account(_ id: String, _ name: String, _ access: String, _ privileges: String) -> MockHTTP.Reply {
+        MockHTTP.Reply(status: 200, data: MockHTTP.json(
+            ["id": id, "username": name, "accessLevel": access, "privilegeLevel": privileges]))
+    }
+
+    /// A destination with these accounts (id → detail reply; nil: it can't
+    /// be read) and, when `adminsGroupMember` is set, one account group
+    /// "Admins" with full access and the Administrator privilege set.
+    private static func plan(_ accounts: [(id: String, name: String, detail: MockHTTP.Reply?)],
+                             listReadable: Bool = true, groupsReadable: Bool = true, adminsGroupMember: String? = nil,
+                             typeKeys: Set<String> = ["jamfusers"]) async -> MigrationPlan {
+        let gateway = FakeGateway { _, method, path, _ in
+            guard method == "GET" else { return nil }
+            if path == "/pro/v1/accounts" {
+                guard listReadable else { return MockHTTP.Reply(status: 500) }
+                return MockHTTP.Reply(status: 200, data: MockHTTP.json(["totalCount": accounts.count, "results":
+                    accounts.map { ["id": $0.id, "username": $0.name] }]))
+            }
+            if path == "/proclassic/accounts" {
+                guard groupsReadable else { return MockHTTP.Reply(status: 500) }
+                return MockHTTP.Reply(status: 200, data: MockHTTP.json(["accounts": ["users": [Any](), "groups":
+                    adminsGroupMember == nil ? [Any]() : [["id": 7, "name": "Admins"]]]]))
+            }
+            if path == "/proclassic/accounts/groupid/7", let member = adminsGroupMember {
+                return MockHTTP.Reply(status: 200, data: Data(
+                    "<group><id>7</id><name>Admins</name><access_level>Full Access</access_level><privilege_set>Administrator</privilege_set><members><user><id>9</id><name>\(member)</name></user></members></group>".utf8))
+            }
+            for account in accounts where path == "/pro/v1/accounts/\(account.id)" {
+                return account.detail ?? MockHTTP.Reply(status: 500)
+            }
+            return nil
+        }
+        return await MigrationPlanner(source: gateway.source, dest: gateway.dest).planDeletion(typeKeys: typeKeys)
+    }
+
+    @Test("An administrator stays: the plan isn't blocked")
+    func administratorRemains() async {
+        let direct = await Self.plan([("1", "admin", Self.account("1", "admin", "FullAccess", "ADMINISTRATOR")),
+                                      ("2", "viewer", Self.account("2", "viewer", "FullAccess", "AUDITOR"))])
+        #expect(direct.blockedReason == nil)
+        #expect(direct.entries.first { $0.name == "viewer" }?.change == .delete)
+
+        // through a kept group with full access and the Administrator set
+        let group = await Self.plan([("3", "helpdesk", Self.account("3", "helpdesk", "GroupBasedAccess", "CUSTOM"))],
+                                    adminsGroupMember: "helpdesk")
+        #expect(group.blockedReason == nil)
+    }
+
+    @Test("No administrator stays: the plan is blocked")
+    func noAdministratorRemains() async {
+        let custom = await Self.plan([("1", "viewer", Self.account("1", "viewer", "FullAccess", "CUSTOM")),
+                                      ("2", "auditor", Self.account("2", "auditor", "FullAccess", "AUDITOR"))])
+        #expect(custom.blockedReason == MigrationPlanner.noAdministratorReason)
+
+        // no accounts at all
+        let none = await Self.plan([])
+        #expect(none.blockedReason == MigrationPlanner.noAdministratorReason)
+
+        // a plan without Jamf user accounts doesn't change them
+        let categories = await Self.plan([("1", "viewer", Self.account("1", "viewer", "FullAccess", "CUSTOM"))],
+                                         typeKeys: ["categories"])
+        #expect(categories.blockedReason == nil)
+    }
+
+    @Test("Whether an administrator stays can't be told: the plan is blocked")
+    func cannotTell() async {
+        let unreadAccount = await Self.plan([("1", "admin", nil),
+                                             ("2", "viewer", Self.account("2", "viewer", "FullAccess", "CUSTOM"))])
+        #expect(unreadAccount.blockedReason == MigrationPlanner.administratorUnknownReason)
+
+        let unreadList = await Self.plan([("1", "admin", Self.account("1", "admin", "FullAccess", "ADMINISTRATOR"))],
+                                         listReadable: false)
+        #expect(unreadList.blockedReason == MigrationPlanner.administratorUnknownReason)
+
+        // a group-based account whose groups can't be read
+        let unreadGroups = await Self.plan([("3", "helpdesk", Self.account("3", "helpdesk", "GroupBasedAccess", "CUSTOM"))],
+                                           groupsReadable: false)
+        #expect(unreadGroups.blockedReason == MigrationPlanner.administratorUnknownReason)
+    }
+
+    @Test("One administrator is enough; an unknown one never counts")
+    func rule() {
+        #expect(MigrationPlanner.administratorBlockReason([.no, .unknown, .yes]) == nil)
+        #expect(MigrationPlanner.administratorBlockReason([.no, .unknown]) == MigrationPlanner.administratorUnknownReason)
+        #expect(MigrationPlanner.administratorBlockReason([.no]) == MigrationPlanner.noAdministratorReason)
+        #expect(MigrationPlanner.administratorBlockReason([]) == MigrationPlanner.noAdministratorReason)
+    }
+}

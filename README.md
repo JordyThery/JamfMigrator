@@ -189,7 +189,10 @@ group with full access and the Administrator privilege set, or an account with
 group-based access that is a member of such a group; each account is checked
 again right before its delete. An account whose access is a Custom privilege
 set is not kept, even if that set holds every privilege: keep such an account
-out of the selection.
+out of the selection. A delete plan that includes Jamf user accounts is
+blocked when it would leave the tenant without an account with full access and
+the Administrator privilege set, or when it can’t tell because some access
+couldn’t be read.
 
 ### Demo Mode
 
