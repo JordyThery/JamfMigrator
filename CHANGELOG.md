@@ -2,19 +2,13 @@
 
 ## 1.4.1 — 2026-12-18
 
-- Updating an existing LDAP server, directory binding or PreStage with a manual Recovery Lock no longer replaces its password with a placeholder. Such an update waits until the password is set in Settings › Secrets, and Preview says so. A policy that sets a local account password is no longer updated, so the password set on the destination stays; change such a policy in Jamf Pro. New objects are still created with a placeholder password, with a warning.
+- Updating an LDAP server, directory binding or PreStage with a manual Recovery Lock no longer replaces its password with a placeholder. The update waits until the password is set in Settings › Secrets. Policies that set a local account password are no longer updated.
+- Delete mode and Wipe Tenant never run a plan that would leave the tenant without an administrator account. Accounts that get their access from an administrator group are kept.
 - Mobile device PreStages keep their building and department.
-- An object whose details can’t be read is shown as not checked, instead of as unchanged.
-- A Blueprint that is deployed on the source but not on the destination is shown as an update, and Run deploys it again. A Blueprint’s division is no longer copied.
-- Delete mode and Wipe Tenant keep accounts whose access comes from a kept administrator group.
-- Delete mode and Wipe Tenant don’t run a plan that would leave the tenant without an account with full access and the Administrator privilege set, or that can’t tell whether one remains.
-- Quitting during a run asks first, then stops after the object being written and saves the run report.
-- Clone Tenant’s connection check says it checked that both tenants can read the selected types, says when it couldn’t tell whether the destination is empty, and no longer calls a new tenant “not empty” because of its settings, accounts or built-in groups.
-- A plan with only blocked objects says so, instead of “Nothing to do”. Preview’s notes describe what a run will do.
-- Clone Tenant warns when single sign-on is already on at the destination.
-- A delete that Jamf Pro carried out on an earlier attempt is no longer reported as failed.
-- Return confirms the main button in Clone Tenant and on Wipe Tenant’s last step.
-- Backups and exports work with tenant and object names that contain a slash or are very long.
+- A Blueprint deployed on the source is deployed again on the destination when needed, and its division is no longer copied.
+- Objects whose details can’t be read show as not checked instead of unchanged.
+- Quitting during a run asks first and saves the run report.
+- Clearer Clone Tenant checks and Preview texts, a warning when single sign-on is already on at the destination, and backups that handle any object name.
 
 ## 1.4.0 — 2026-12-03
 
