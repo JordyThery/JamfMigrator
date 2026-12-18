@@ -328,6 +328,8 @@ and so on), to match them by name.
 | Onboarding configuration — Read, Update (`onboarding:read`, `onboarding:update`) | Optional. Copying Onboarding | `GET pro/v1/onboarding`, `PUT pro/v1/onboarding` |
 | Single Sign-On — Read, Update (`sso-settings:read`, `sso-settings:update`) | Optional. Copying single sign-on settings | `GET pro/v3/sso`, `PUT pro/v3/sso` |
 
+Self Service icons are uploaded to the destination with `POST pro/v1/icon`. For that upload, Jamf names no capability in the Platform API’s Jamf Pro reference (Jamf names none).
+
 ### Jamf Pro (direct connection)
 
 | Permission | Needed for | Endpoint |
@@ -385,6 +387,8 @@ and so on), to match them by name.
 | Update Local Admin Password Settings, Read User-Initiated Enrollment | Optional. Copying LAPS settings; Jamf asks for both also to read them | `GET api/v2/local-admin-password/settings`, `PUT …` |
 | Read Onboarding Configuration, Update Onboarding Configuration | Optional. Copying Onboarding | `GET api/v1/onboarding`, `PUT api/v1/onboarding` |
 | Read SSO Settings, Update SSO Settings | Optional. Copying single sign-on settings | `GET api/v3/sso`, `PUT api/v3/sso` |
+
+Self Service icons are uploaded to the destination with `POST api/v1/icon`, which needs any one of these privileges (Jamf Pro 11.35.0’s API reference): **Create Self Service Bookmarks**, **Update Self Service Bookmarks**, **Update Self Service** or **Update Mobile Device Self Service**. Without one, the policy or app is still copied, without its icon, and the run report says so.
 
 Full detail per object type, with the types each one also reads and the
 exceptions: [docs/permissions.md](docs/permissions.md).

@@ -152,8 +152,13 @@ mode leaves them as they are.
   so not copied.
 - **Self Service icons** of policies, Mac applications and mobile device
   applications are downloaded from the source and uploaded to the
-  destination. Jamf’s spec lists no separate privilege for the icon
-  endpoints.
+  destination (`POST pro/v1/icon`, direct `POST api/v1/icon`). On a direct
+  connection the upload needs any one of these privileges (Jamf Pro
+  11.35.0’s API reference): **Create Self Service Bookmarks**, **Update Self
+  Service Bookmarks**, **Update Self Service** or **Update Mobile Device Self
+  Service**. Over the Platform API, Jamf names no capability for it (Jamf
+  names none). Without the access, the policy or app is still copied,
+  without its icon, and the run report says so.
 
 ## Clone Tenant wizard
 
