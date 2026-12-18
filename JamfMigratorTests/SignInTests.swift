@@ -139,6 +139,10 @@ struct SignInTests {
         #expect(!everything.contains("test-token"))
     }
 
+    // TO DO when Jamf Migrator moves to JTKit 2.x (next regular release, with
+    // the icon upload's access on this branch): update this test for JTKit
+    // 2.0's sign-in wording. Against JTKit 2.0.1 it fails (also on main).
+
     @Test func aFailedSignInMessageIsRedacted() async throws {
         let body = #"{"error":"invalid_client","client_secret":"s3cr3t-value","note":"try Bearer abc.def.ghi"}"#
         let harness = Harness(tokenReply: MockHTTP.Reply(status: 401, headers: ["Content-Type": "application/json"],
