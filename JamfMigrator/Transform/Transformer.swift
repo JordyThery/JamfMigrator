@@ -56,14 +56,20 @@ struct TransformContext: Sendable {
     /// check), for warnings about what that version doesn't keep.
     var destinationVersion: String? = nil
 
+    /// Notes every lookup list the transform asks for (the registry's
+    /// dependencies must name each one, or Run doesn't load it).
+    var lookupRecorder: LookupRecorder? = nil
+
     func destId(_ typeKey: String, named name: String) -> String? {
+        lookupRecorder?.add(typeKey)
         let id = destIdsByName[typeKey]?[name]
         if id == MigrationPlanner.plannedId { plannedReferences?.add(PlannedDependency(typeKey: typeKey, name: name)) }
         return id
     }
 
     func sourceName(_ typeKey: String, id: String) -> String? {
-        sourceNamesById[typeKey]?[id]
+        lookupRecorder?.add(typeKey)
+        return sourceNamesById[typeKey]?[id]
     }
 }
 
@@ -92,6 +98,12 @@ struct TransformedObject: Sendable {
     /// Patch titles: the title to subscribe the destination to before the
     /// configuration can be written (see MigrationEngine).
     var patchSubscription: PatchSubscription? = nil
+    /// Why an Update of this object can't be written: a password Jamf Pro
+    /// doesn't return would be replaced (decided by Jordy on 2026-12-17: an
+    /// Update never writes the placeholder). The comparison Blocks the row
+    /// with this reason only when there is something to update, so an
+    /// object that is already the same stays Unchanged.
+    var updateBlockReason: String? = nil
 }
 
 /// A patch title as the patch source identifies it. The configuration's own
@@ -109,8 +121,9 @@ enum TransformOutcome: Sendable {
     case blocked(reason: String)
 }
 
-/// The placeholder written where the API won't return a secret and Settings
-/// holds no replacement.
+/// The placeholder written on a Create where the API won't return a secret
+/// and Settings holds no replacement. An Update never writes it
+/// (`TransformedObject.updateBlockReason`).
 let placeholderSecret = "changeM3!"
 
 /// The references a comparison resolved to planned objects.
@@ -120,4 +133,13 @@ final class PlannedReferenceRecorder: @unchecked Sendable {
 
     func add(_ reference: PlannedDependency) { lock.withLock { _ = references.insert(reference) } }
     var all: Set<PlannedDependency> { lock.withLock { references } }
+}
+
+/// The lookup lists a transform asked for.
+final class LookupRecorder: @unchecked Sendable {
+    private let lock = NSLock()
+    private var keys = Set<String>()
+
+    func add(_ typeKey: String) { lock.withLock { _ = keys.insert(typeKey) } }
+    var all: Set<String> { lock.withLock { keys } }
 }

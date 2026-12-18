@@ -24,8 +24,10 @@ struct PreflightReport: Sendable {
     /// Permission check results per registry key.
     let sourcePermissions: [String: JamfPlatform.PermissionResult]
     let destinationPermissions: [String: JamfPlatform.PermissionResult]
-    /// Objects already on the destination, per registry key; -1 = the list
-    /// failed.
+    /// Objects already on the destination, per registry key, that tell an
+    /// empty tenant from one in use; -1 = the list failed. Settings, Jamf
+    /// Pro accounts and built-in groups aren't counted: every tenant has
+    /// them (`Preflight.countsForEmptiness`).
     let destinationCounts: [String: Int]
     /// Selected types that need the Jamf Platform API gateway while a tenant
     /// connects directly. They aren't probed — they are Blocked by design,
@@ -37,8 +39,30 @@ struct PreflightReport: Sendable {
     var sourceGrant: String?
     var destinationGrant: String?
 
-    var destinationIsEmpty: Bool {
-        destinationCounts.values.allSatisfy { $0 <= 0 }
+    /// What the destination holds, as far as the counted lists tell.
+    enum DestinationContents: Sendable {
+        case empty
+        case notEmpty
+        /// A list couldn't be read, and nothing else was found.
+        case unknown
+    }
+
+    var destinationContents: DestinationContents {
+        if destinationCounts.values.contains(where: { $0 > 0 }) { return .notEmpty }
+        // a failed list must not read as empty
+        if destinationCounts.values.contains(where: { $0 < 0 }) { return .unknown }
+        return .empty
+    }
+
+    var destinationIsEmpty: Bool { destinationContents == .empty }
+
+    /// The line about the destination's contents; nil when it is empty.
+    var destinationContentsLine: String? {
+        switch destinationContents {
+        case .empty: nil
+        case .notEmpty: "The destination isn’t empty."
+        case .unknown: "Couldn’t tell whether the destination is empty: a list couldn’t be read."
+        }
     }
 
     /// Registry keys either integration lacks permission for (HTTP 403).
@@ -100,6 +124,12 @@ struct PreflightReport: Sendable {
             .joined(separator: ", ")
     }
 
+    /// The connection check's line when no type is flagged: it reads each
+    /// type's list, so it can't vouch for writing.
+    static let readsEverythingLine = "Both tenants can read every selected type."
+    /// Said under it: the check can't vouch for writing.
+    static let writesNotCheckedLine = "Write permissions on the destination can’t be checked without writing."
+
     /// Why Blueprints and Compliance Benchmarks are left out: the one
     /// sentence everywhere the app says so.
     static let gatewayOnlyReason = "Blueprints and Compliance Benchmarks need the Jamf Platform API gateway; a selected tenant connects directly to Jamf Pro."
@@ -143,9 +173,14 @@ enum Preflight {
         // counts only where the destination integration can actually list
         var destinationCounts = [String: Int]()
         if destCheck.reachable {
-            for type in types where destPermissions[type.key] == .allowed {
+            for type in types where destPermissions[type.key] == .allowed && countsForEmptiness(type) {
                 // -1 marks a failed list; it must not read as "empty"
-                destinationCounts[type.key] = (try? await ObjectLister.list(type, on: dest).count) ?? -1
+                if let refs = try? await ObjectLister.list(type, on: dest) {
+                    let builtIn = DeleteEngine.protectedNames[type.key] ?? []
+                    destinationCounts[type.key] = refs.filter { !builtIn.contains($0.name) }.count
+                } else {
+                    destinationCounts[type.key] = -1
+                }
             }
         }
 
@@ -157,6 +192,15 @@ enum Preflight {
                                unavailableTypes: unavailable,
                                sourceGrant: grant(for: types, missing: sourcePermissions, on: source),
                                destinationGrant: grant(for: types, missing: destPermissions, on: dest))
+    }
+
+    /// Whether a type's objects tell an empty destination from one in use:
+    /// not the settings (every tenant has them) nor the Jamf Pro accounts
+    /// (every tenant has the one it is managed with); built-in groups are
+    /// left out of the count.
+    static func countsForEmptiness(_ type: ObjectType) -> Bool {
+        if case .singleton = type.listShape { return false }
+        return !["jamfusers", "jamfgroups"].contains(type.key)
     }
 
     /// A type's list check: its Jamf Account read permission and, for a

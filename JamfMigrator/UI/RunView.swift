@@ -132,7 +132,8 @@ struct StopButton: View {
 
     var body: some View {
         // stays clickable while stopping: a second click ends any wait again
-        Button(appState.isStopping ? "Stopping…" : "Stop", role: .destructive) { appState.cancel() }
+        // stopping is the safe choice, so it isn't shown as destructive
+        Button(appState.isStopping ? "Stopping…" : "Stop") { appState.cancel() }
             .disabled(!appState.canStop)
             .help("Stops after the object being written. A wait before a retry ends at once.")
     }

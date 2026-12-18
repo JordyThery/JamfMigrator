@@ -116,13 +116,29 @@ final class XMLDictionary: NSObject, XMLParserDelegate {
     private var textStack: [String] = []
     private var root: [String: Any] = [:]
 
-    static func parse(_ xml: String) -> [String: Any] {
+    /// XML the parser rejected (a control character in a text field, for
+    /// one): never compared as an empty object, which would read as
+    /// "Unchanged" or a clean Verify.
+    struct Unreadable: LocalizedError {
+        let detail: String
+        var errorDescription: String? { "The object’s XML couldn’t be read: \(detail)" }
+    }
+
+    static func parse(_ xml: String) throws -> [String: Any] {
         let converter = XMLDictionary()
         let parser = XMLParser(data: Data(xml.utf8))
         parser.delegate = converter
-        parser.parse()
+        let parsed = parser.parse()
+        if !parsed || parser.parserError != nil || !converter.didEnd {
+            let detail = parser.parserError.map { error in
+                "\(error.localizedDescription) (line \(parser.lineNumber), column \(parser.columnNumber))"
+            } ?? "the parser stopped before the end"
+            throw Unreadable(detail: detail)
+        }
         return converter.root
     }
+
+    private var didEnd = false
 
     func parserDidStartDocument(_ parser: XMLParser) {
         stack = [[:]]
@@ -164,6 +180,7 @@ final class XMLDictionary: NSObject, XMLParserDelegate {
     }
 
     func parserDidEndDocument(_ parser: XMLParser) {
+        didEnd = true
         root = stack.last ?? [:]
     }
 }

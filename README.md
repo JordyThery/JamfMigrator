@@ -31,7 +31,7 @@ app for macOS 26 on top of the Jamf Platform API and the Jamf Pro APIs.
 
 Download `JamfMigrator-<version>.zip` from
 [Releases](https://github.com/JordyThery/JamfMigrator/releases/latest), unzip
-it, and move Jamf Migrator to Applications. It's signed with Developer ID and
+it, and move Jamf Migrator to Applications. It’s signed with Developer ID and
 notarized.
 
 ## Connections
@@ -103,15 +103,20 @@ API roles and clients, and package files below.
   attached files aren’t (the run report warns).
 - **Secrets the API won’t return**: the directory binding, LDAP, file share
   (read/write and read-only) and PreStage Recovery Lock passwords are taken
-  from **Settings › Secrets** (or written as a placeholder); PreStage admin,
-  SMTP, single sign-on and webhook passwords must be re-entered on the
-  destination.
+  from **Settings › Secrets**. Without one, a new object is created with a
+  placeholder password (the row warns; change it on the destination), but an
+  existing one is never updated with it: such an Update of an LDAP server,
+  directory binding or PreStage with a manual Recovery Lock is Blocked until
+  the password is in Settings › Secrets. A policy that sets a local account
+  password is created with a placeholder and never updated (its password
+  can’t be read); change it in Jamf Pro. PreStage admin, SMTP, single sign-on
+  and webhook passwords must be re-entered on the destination.
 - **Inventory**: computers and mobile devices are out of scope, so static
   groups are created empty.
 - FileVault escrow profiles, Apple School Manager classes and patch-service
   extension attributes are Blocked by design.
 - **The accounts that keep the destination reachable**: a copy never changes
-  the account the destination's direct connection signs in with, or a
+  the account the destination’s direct connection signs in with, or a
   destination Jamf Pro account or group with full access and the
   Administrator privilege set; Preview shows them as Blocked, with the reason.
 
@@ -135,6 +140,9 @@ API roles and clients, and package files below.
    the mappings changed since Preview, Run stops before writing it and asks for
    a new Preview. Stop a run (it then shows as stopped, with how far it got) or
    lose the connection, and **Resume Run** carries on with the same plan.
+   The plan lives only while the app is open: after quitting, Preview again
+   (what was already copied shows as Unchanged). Quitting during a run asks
+   first, then stops after the object being written and saves the report.
    When Run is off, the reason shows at the top of the object list and at the
    bottom of the window.
 5. After a run that carried out its whole plan, the window says **Run
@@ -148,13 +156,14 @@ Every run, also a stopped one, saves a report to the **Run Reports** folder;
 **Show Report in Finder** in the run window opens it. Turn on **Settings ›
 Export** to save every source payload and every written payload per run;
 passwords, password hashes, Settings › Secrets values and license serial
-numbers are replaced by `<redacted>` in those files, and in Wipe Tenant's
+numbers are replaced by `<redacted>` in those files, and in Wipe Tenant’s
 backup. Everything else, script contents included, is kept as it is.
 
 ### Clone Tenant
 
 The toolbar’s **Clone Tenant** button runs the guided flow: Connect (checks
-both tenants and their permissions) → Prepare (manual checklist, ADE and
+that both tenants answer and can read every selected type; write permissions
+can’t be checked without writing) → Prepare (manual checklist, ADE and
 distribution point mapping, secrets) → Preview → Run → **Verify**, which plans
 again and shows that a second run would write nothing. The connection check,
 Preview and Verify only read: **Stop** at the bottom of the wizard ends them, and
@@ -162,10 +171,10 @@ Preview and Verify only read: **Stop** at the bottom of the wizard ends them, an
 
 ### Delete mode and Wipe Tenant
 
-**⌘D**, **Migration › Enter Delete Mode** or the toolbar's Copy/Delete switch
+**⌘D**, **Migration › Enter Delete Mode** or the toolbar’s Copy/Delete switch
 turns on delete mode for the session (the app always starts in Copy): a red
 banner names the tenant and offers **Switch to Copy**, Run turns red, and every
-run confirms with the tenant name and counts. In delete mode the toolbar's red
+run confirms with the tenant name and counts. In delete mode the toolbar’s red
 **Wipe Tenant** button deletes every selected object type from a tenant behind
 gates that must all pass, in order: delete mode is on, the tenant isn’t
 Protected, a Preview, a verified backup made for that Preview (skippable only
@@ -174,10 +183,16 @@ backup), and typing the tenant’s name. **Stop** ends the Preview or the backup
 a stopped backup is removed, so the backup gate stays closed until a complete
 one is made. Deletes run in
 reverse dependency order, retry objects held by dependencies, and end with a
-report of anything left behind, with Jamf Pro's reason. Delete mode never
-removes the account a direct connection signs in with, or a Jamf Pro account or
-group with full access and the Administrator privilege set; each account is
-checked again right before its delete.
+report of anything left behind, with Jamf Pro’s reason. Delete mode never
+removes the account a direct connection signs in with, a Jamf Pro account or
+group with full access and the Administrator privilege set, or an account with
+group-based access that is a member of such a group; each account is checked
+again right before its delete. An account whose access is a Custom privilege
+set is not kept, even if that set holds every privilege: keep such an account
+out of the selection. A delete plan that includes Jamf user accounts is
+blocked when it would leave the tenant without an account with full access and
+the Administrator privilege set, or when it can’t tell because some access
+couldn’t be read.
 
 ### Demo Mode
 
@@ -226,7 +241,7 @@ zip, quit, and swap the app in Applications.
 - Tenants, journals, backups, exports and run reports:
   `~/Library/Containers/be.jordythery.jamfmigrator/Data/Library/Application Support/JamfMigrator/`
 - Settings (the Source and Destination, the type selection, Settings › Export
-  and the mappings) are kept in the app's preferences; secrets in the Keychain.
+  and the mappings) are kept in the app’s preferences; secrets in the Keychain.
 
 ## Network and sandbox
 
@@ -234,9 +249,9 @@ The app contacts only:
 
 - `us.api.jamfcloud.com`, `eu.api.jamfcloud.com` or `apac.api.jamfcloud.com`
   (the tenant's region) for the Jamf Platform API
-- each tenant's own Jamf Pro server, for a direct connection
-- `api.github.com` and GitHub's release downloads, for the update check
-- the Self Service icon addresses the source tenant returns (Jamf's icon
+- each tenant’s own Jamf Pro server, for a direct connection
+- `api.github.com` and GitHub’s release downloads, for the update check
+- the Self Service icon addresses the source tenant returns (Jamf’s icon
   CDN), over https only, to copy icons
 
 The app is sandboxed: outgoing network connections, and files you choose in a
@@ -268,8 +283,8 @@ and so on), to match them by name.
 |---|---|---|
 | Sites — Read, Create, Update, Delete (`sites:read`, `sites:create`, `sites:update`, `sites:delete`) | Optional. Copying sites; most types also read them | `GET proclassic/sites`, `POST …/sites/id/0` |
 | Categories — Read, Create, Update, Delete (`categories:read`, `categories:create`, `categories:update`, `categories:delete`) | Optional. Copying categories; scripts, packages, profiles, apps, printers, policies and patch titles also read them | `GET pro/v1/categories`, `POST pro/v1/categories` |
-| Buildings — Read, Create, Update, Delete (`buildings:read`, `buildings:create`, `buildings:update`, `buildings:delete`) | Optional. Copying buildings; Computer PreStages also read them | `GET pro/v1/buildings`, `POST pro/v1/buildings` |
-| Departments — Read, Create, Update, Delete (`departments:read`, `departments:create`, `departments:update`, `departments:delete`) | Optional. Copying departments; Computer PreStages also read them | `GET pro/v1/departments`, `POST pro/v1/departments` |
+| Buildings — Read, Create, Update, Delete (`buildings:read`, `buildings:create`, `buildings:update`, `buildings:delete`) | Optional. Copying buildings; PreStages also read them | `GET pro/v1/buildings`, `POST pro/v1/buildings` |
+| Departments — Read, Create, Update, Delete (`departments:read`, `departments:create`, `departments:update`, `departments:delete`) | Optional. Copying departments; PreStages also read them | `GET pro/v1/departments`, `POST pro/v1/departments` |
 | Network segments — Read, Create, Update, Delete (`network-segments:read`, `network-segments:create`, `network-segments:update`, `network-segments:delete`) | Optional. Copying network segments; policies also read them | `GET proclassic/networksegments`, `POST …/networksegments/id/0` |
 | Device extension attributes — Read, Create, Update, Delete (`extension-attributes:read`, `extension-attributes:create`, `extension-attributes:update`, `extension-attributes:delete`) | Optional. Copying computer and mobile device extension attributes; smart groups and advanced computer searches also read them | `GET pro/v1/computer-extension-attributes`, `GET pro/v1/mobile-device-extension-attributes` |
 | User extension attributes — Read, Create, Update, Delete (`user-extension-attributes:read`, `user-extension-attributes:create`, `user-extension-attributes:update`, `user-extension-attributes:delete`) | Optional. Copying user extension attributes | `GET proclassic/userextensionattributes`, `POST …/userextensionattributes/id/0` |
@@ -319,8 +334,8 @@ and so on), to match them by name.
 |---|---|---|
 | Read Sites, Create Sites, Update Sites, Delete Sites | Optional. Copying sites; most types also read them | `GET JSSResource/sites`, `POST …/sites/id/0` |
 | Read Categories, Create Categories, Update Categories, Delete Categories | Optional. Copying categories; scripts, packages, profiles, apps, printers, policies and patch titles also read them | `GET api/v1/categories`, `POST api/v1/categories` |
-| Read Buildings, Create Buildings, Update Buildings, Delete Buildings | Optional. Copying buildings; Computer PreStages also read them | `GET api/v1/buildings`, `POST api/v1/buildings` |
-| Read Departments, Create Departments, Update Departments, Delete Departments | Optional. Copying departments; Computer PreStages also read them | `GET api/v1/departments`, `POST api/v1/departments` |
+| Read Buildings, Create Buildings, Update Buildings, Delete Buildings | Optional. Copying buildings; PreStages also read them | `GET api/v1/buildings`, `POST api/v1/buildings` |
+| Read Departments, Create Departments, Update Departments, Delete Departments | Optional. Copying departments; PreStages also read them | `GET api/v1/departments`, `POST api/v1/departments` |
 | Read Network Segments, Create Network Segments, Update Network Segments, Delete Network Segments | Optional. Copying network segments; policies also read them | `GET JSSResource/networksegments`, `POST …/networksegments/id/0` |
 | Read Computer Extension Attributes, Create Computer Extension Attributes, Update Computer Extension Attributes, Delete Computer Extension Attributes | Optional. Copying computer extension attributes; smart computer groups and advanced computer searches also read them | `GET api/v1/computer-extension-attributes`, `POST …` |
 | Read Mobile Device Extension Attributes, Create Mobile Device Extension Attributes, Update Mobile Device Extension Attributes, Delete Mobile Device Extension Attributes | Optional. Copying mobile device extension attributes; smart mobile device groups also read them | `GET api/v1/mobile-device-extension-attributes`, `POST …` |

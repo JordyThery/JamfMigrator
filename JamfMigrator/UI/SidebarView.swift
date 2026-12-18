@@ -138,8 +138,8 @@ struct PreflightSummary: View {
                     .foregroundStyle(.secondary)
                     .textSelection(.enabled)
             }
-            if !preflight.destinationIsEmpty {
-                Text("The destination isn’t empty.")
+            if let contents = preflight.destinationContentsLine {
+                Text(contents)
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }

@@ -626,6 +626,7 @@ final class AppState {
         if previewTypeKeys != plan.typeKeys {
             return "The selected types changed since Preview. Preview again before running."
         }
+        if let reason = plan.blockedReason { return reason }
         if let (entry, needs) = untickedDependency {
             let type = ObjectRegistry.type(needs.typeKey)?.displayName ?? needs.typeKey
             return "“\(entry.name)” needs \(type) › “\(needs.name)”, which this run would create but is unchecked. Check it, or uncheck “\(entry.name)”."
@@ -1210,7 +1211,7 @@ final class AppState {
 
     static func preflightAnnouncement(_ report: PreflightReport) -> String {
         if let unreachable = PreflightSummary.unreachableLine(report) { return "Connection check finished. \(unreachable)" }
-        if report.flaggedTypes.isEmpty { return "Connection check finished: both tenants have permission for every selected type." }
+        if report.flaggedTypes.isEmpty { return "Connection check finished. \(PreflightReport.readsEverythingLine) \(PreflightReport.writesNotCheckedLine)" }
         return "Connection check finished with warnings for \(Plural.count(report.flaggedTypes.count, "type"))."
     }
 
@@ -1302,10 +1303,8 @@ final class AppState {
         backupResult = nil
         readGeneration += 1
         let generation = readGeneration
-        let formatter = DateFormatter()
-        formatter.dateFormat = "yyyyMMdd-HHmmss"
         let folder = dataDirectory.appendingPathComponent("backups", isDirectory: true)
-        let name = "\(destTenant.name)-\(formatter.string(from: Date()))"
+        let name = "\(ExportWriter.safeFileName(destTenant.name, maxBytes: 150))-\(ExportWriter.folderStamp())"
         // every backup gets its own folder, never one a stopped backup may
         // still be writing to (and removes afterwards)
         var root = folder.appendingPathComponent(name, isDirectory: true)
@@ -1433,11 +1432,9 @@ final class AppState {
 
     private func exportWriterIfEnabled() -> ExportWriter? {
         guard exportOnRun else { return nil }
-        let formatter = DateFormatter()
-        formatter.dateFormat = "yyyyMMdd-HHmmss"
         let root = dataDirectory
             .appendingPathComponent("exports", isDirectory: true)
-            .appendingPathComponent(formatter.string(from: Date()), isDirectory: true)
+            .appendingPathComponent(ExportWriter.folderStamp(), isDirectory: true)
         return ExportWriter(root: root)
     }
 }
