@@ -1,6 +1,6 @@
 # Changelog
 
-## 1.4.1 — Unreleased
+## 1.4.1 — 2026-12-18
 
 - Updating an existing LDAP server, directory binding or PreStage with a manual Recovery Lock no longer replaces its password with a placeholder. Such an update waits until the password is set in Settings › Secrets, and Preview says so. A policy that sets a local account password is no longer updated, so the password set on the destination stays; change such a policy in Jamf Pro. New objects are still created with a placeholder password, with a warning.
 - Mobile device PreStages keep their building and department.
