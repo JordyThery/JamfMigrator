@@ -21,6 +21,21 @@ actor IconMigrator {
         self.dest = dest
     }
 
+    /// The upload's access (Jamf Pro 11.35.0's API reference): any one of
+    /// these privileges on a direct connection. Over the Platform API Jamf
+    /// names no capability for it.
+    static let uploadPrivileges: [JamfPro.Privilege] = [
+        .createSelfServiceBookmarks, .updateSelfServiceBookmarks, .updateSelfService, .updateMobileDeviceSelfService,
+    ]
+
+    /// The reason given when Jamf Pro refuses the upload. Names the four
+    /// privileges as alternatives, as any one of them is enough (JTKit's own
+    /// hint names a request's privileges as all needed).
+    static let refusedUploadReason = "Jamf Pro refused the icon upload. The destination needs any one of these privileges: "
+        + uploadPrivileges.dropLast().map { "“\($0.rawValue)”" }.joined(separator: ", ")
+        + " or “\(uploadPrivileges[uploadPrivileges.count - 1].rawValue)”"
+        + " (over the Platform API, Jamf names no capability for it)."
+
     /// Copies the icon and returns the destination icon id.
     func copy(_ icon: SelfServiceIcon) async throws -> String {
         if let destIconId = copied[icon.sourceId] {
@@ -37,9 +52,14 @@ actor IconMigrator {
             throw JamfPlatform.APIError(.invalidResponse("No usable icon source for \(icon.name)."))
         }
         let upload = multipartBody(fileName: icon.name.isEmpty ? "icon.png" : icon.name, data: imageData)
-        let response = try await dest.send(.post, "pro/v1/icon",
+        let response: HTTPResponse
+        do {
+            response = try await dest.send(.post, "pro/v1/icon",
                                            body: upload.body,
                                            contentType: upload.contentType)
+        } catch let error as JamfPlatform.APIError where error.status == 403 {
+            throw IconUploadRefused()
+        }
         let json = try JSONSerialization.jsonObject(with: response.data) as? [String: Any]
         guard let id = json?["id"] else {
             throw JamfPlatform.APIError(.invalidResponse("The new icon’s ID is missing from the answer."))
@@ -47,6 +67,11 @@ actor IconMigrator {
         let destIconId = "\(id)"
         copied[icon.sourceId] = destIconId
         return destIconId
+    }
+
+    /// The destination refused the upload for lack of access.
+    struct IconUploadRefused: LocalizedError {
+        var errorDescription: String? { IconMigrator.refusedUploadReason }
     }
 
     /// How many redirects an icon download follows.

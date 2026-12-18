@@ -8,6 +8,7 @@
 
 import Foundation
 import Testing
+import JTKit
 @testable import JamfMigrator
 
 struct MigrationEngineTests {
@@ -264,6 +265,44 @@ struct MigrationEngineTests {
         // the follow-up PUT points the policy at the new icon id
         let assignBody = String(decoding: gateway.writes(to: "dst").last?.body ?? Data(), as: UTF8.self)
         #expect(assignBody.contains("<self_service_icon><id>9</id></self_service_icon>"))
+    }
+
+    @Test func aRefusedIconUploadNamesItsPrivilegesAsAlternatives() async throws {
+        let gateway = FakeGateway { env, method, path, _ in
+            switch (env, method, path) {
+            case ("src", "GET", "/proclassic/policies"):
+                return MockHTTP.Reply(status: 200, data: MockHTTP.json(["policies": [["id": 10, "name": "Chrome"]]]))
+            case ("src", "GET", "/proclassic/policies/id/10"):
+                return MockHTTP.Reply(status: 200, data: Data("""
+                <policy><general><id>10</id><name>Chrome</name></general>\
+                <self_service><self_service_icon><id>66</id><filename>chrome.png</filename>\
+                <uri>https://src/iconservlet?id=66</uri></self_service_icon></self_service></policy>
+                """.utf8))
+            case ("dst", "POST", "/proclassic/policies/id/0"):
+                return MockHTTP.Reply(status: 201, data: Data("<policy><id>31</id></policy>".utf8))
+            case ("src", "GET", "/pro/v1/icon/download/66"):
+                return MockHTTP.Reply(status: 200, data: Data([0x89, 0x50, 0x4E, 0x47]))
+            case ("dst", "POST", "/pro/v1/icon"):
+                return MockHTTP.Reply(status: 403, data: MockHTTP.json(["httpStatus": 403, "errors": [] as [Any]]))
+            default:
+                return nil
+            }
+        }
+
+        let report = await MigrationEngine(source: gateway.source, dest: gateway.dest, journal: makeJournal())
+            .migrate(typeKeys: ["policies"])
+
+        // the policy is still created, without its icon, with a warning
+        #expect(report.entries.first?.status == .created(destId: "31"))
+        let writes = gateway.writes(to: "dst").map { "\($0.method) \($0.path)" }
+        #expect(writes == ["POST /proclassic/policies/id/0", "POST /pro/v1/icon"])
+        let warning = try #require(report.entries.first?.warnings.first)
+        #expect(warning.contains("any one of these privileges"))
+        for privilege in IconMigrator.uploadPrivileges {
+            #expect(warning.contains("“\(privilege.rawValue)”"))
+        }
+        #expect(warning.contains("or “Update Mobile Device Self Service”"))
+        #expect(warning.contains("Jamf names no capability"))
     }
 }
 

@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- When the destination refuses a Self Service icon, the run report names the privileges that allow the upload; any one of them is enough.
+
 ## 1.4.1 — 2026-12-18
 
 - Updating an LDAP server, directory binding or PreStage with a manual Recovery Lock no longer replaces its password with a placeholder. The update waits until the password is set in Settings › Secrets. Policies that set a local account password are no longer updated.
