@@ -390,7 +390,7 @@ enum ProTransformer {
                 out["recoveryLockPassword"] = secret
             } else if isUpdate {
                 out["recoveryLockPassword"] = nil
-                updateBlockReason = "Set the Recovery Lock password in Settings › Secrets"
+                updateBlockReason = "Set the Recovery Lock password in Settings › Secrets."
             } else {
                 out["recoveryLockPassword"] = placeholderSecret
                 warnings.append("The Recovery Lock password isn’t returned by the API; a placeholder is written. Change it on the destination.")

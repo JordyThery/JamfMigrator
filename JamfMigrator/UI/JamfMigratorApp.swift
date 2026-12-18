@@ -139,7 +139,7 @@ struct JamfMigratorApp: App {
     }
 }
 
-/// Quitting while a run writes: asks first, with Cancel as the default; Stop
+/// Quitting while a run writes: asks first, with no default button; Stop
 /// and Quit stops the run after the object it is writing (as Stop does),
 /// saves the run report, then quits. Quitting mid-request would leave that
 /// object in an unknown state and save no report.
@@ -154,10 +154,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         alert.alertStyle = .warning
         alert.messageText = Self.quitTitle(tenant: appState.destTenant?.name)
         alert.informativeText = Self.quitMessage
-        alert.addButton(withTitle: "Cancel")
+        // no default button, so Return can't quit by accident; Cancel is
+        // on the leading side and answers Esc
         let quit = alert.addButton(withTitle: "Stop and Quit")
         quit.hasDestructiveAction = true
-        guard alert.runModal() == .alertSecondButtonReturn else { return .terminateCancel }
+        quit.keyEquivalent = ""
+        alert.addButton(withTitle: "Cancel").keyEquivalent = "\u{1b}"
+        guard alert.runModal() == .alertFirstButtonReturn else { return .terminateCancel }
         if !appState.isStopping { appState.cancel() }
         Task { @MainActor [weak appState] in
             while appState?.isRunning == true {

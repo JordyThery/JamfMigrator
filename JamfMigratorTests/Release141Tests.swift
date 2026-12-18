@@ -44,8 +44,8 @@ struct UpdateNeverWritesThePlaceholderTests {
           arguments: ["ldapservers", "directorybindings"])
     func classicServiceAccounts(key: String) {
         let make: (String) -> ObjectPayload = key == "ldapservers" ? { Self.ldap(host: $0) } : { Self.binding(domain: $0) }
-        let reason = key == "ldapservers" ? "Set the LDAP bind password in Settings › Secrets"
-                                          : "Set the directory binding password in Settings › Secrets"
+        let reason = key == "ldapservers" ? "Set the LDAP bind password in Settings › Secrets."
+                                          : "Set the directory binding password in Settings › Secrets."
 
         let changed = compare(key, source: make("new.example.test"), destination: make("old.example.test"))
         #expect(changed.change == .blocked(reason: reason))
@@ -105,7 +105,7 @@ struct UpdateNeverWritesThePlaceholderTests {
     func recoveryLock() throws {
         let changed = compare("computerprestages", source: .json(Self.preStage(name: "1")),
                               destination: .json(Self.preStage(name: "2")))
-        #expect(changed.change == .blocked(reason: "Set the Recovery Lock password in Settings › Secrets"))
+        #expect(changed.change == .blocked(reason: "Set the Recovery Lock password in Settings › Secrets."))
 
         #expect(compare("computerprestages", source: .json(Self.preStage(name: "1")),
                         destination: .json(Self.preStage(name: "1"))).change == .unchanged(destId: "8"))
@@ -530,5 +530,16 @@ struct DeletePlanKeepsAnAdministratorTests {
         #expect(MigrationPlanner.administratorBlockReason([.no, .unknown]) == MigrationPlanner.administratorUnknownReason)
         #expect(MigrationPlanner.administratorBlockReason([.no]) == MigrationPlanner.noAdministratorReason)
         #expect(MigrationPlanner.administratorBlockReason([]) == MigrationPlanner.noAdministratorReason)
+    }
+}
+
+struct BlockedPlanWordingTests {
+
+    @Test("A plan Blocked as a whole doesn't invite a Run")
+    func outcomeLine() {
+        var plan = MigrationPlan(mode: .delete, typeKeys: ["jamfusers"])
+        #expect(plan.outcomeLine(checkedChanges: 1).hasSuffix("then Run."))
+        plan.blockedReason = MigrationPlanner.noAdministratorReason
+        #expect(!plan.outcomeLine(checkedChanges: 1).contains("Run"))
     }
 }

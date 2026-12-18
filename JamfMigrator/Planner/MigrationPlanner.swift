@@ -478,8 +478,8 @@ actor MigrationPlanner {
         return noAdministratorReason
     }
 
-    static let noAdministratorReason = "This plan would leave the destination without an account with full access and the Administrator privilege set. Give an account that access in Jamf Pro, or leave Jamf user accounts out, then Preview again."
-    static let administratorUnknownReason = "Couldn’t tell whether this plan leaves the destination an account with full access and the Administrator privilege set, because some access couldn’t be read. Preview again, or leave Jamf user accounts out."
+    static let noAdministratorReason = "This plan would leave the tenant without an account with full access and the Administrator privilege set. Give an account that access in Jamf Pro, or leave Jamf user accounts out, then Preview again."
+    static let administratorUnknownReason = "Couldn’t tell whether this plan leaves the tenant an account with full access and the Administrator privilege set, because some access couldn’t be read. Preview again, or leave Jamf user accounts out."
 
     /// Why a Jamf Pro account or account group is never deleted, or nil
     /// for any other object: it is the signed-in account, it has full access

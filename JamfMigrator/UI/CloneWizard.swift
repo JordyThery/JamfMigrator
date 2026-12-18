@@ -252,8 +252,14 @@ private struct ConnectStep: View {
                         .foregroundStyle(.secondary)
                 }
                 if preflight.flaggedTypes.isEmpty {
-                    Label(PreflightReport.readsEverythingLine, systemImage: "checkmark.circle.fill")
-                        .statusColor(.green)
+                    VStack(alignment: .leading, spacing: 6) {
+                        Label(PreflightReport.readsEverythingLine, systemImage: "checkmark.circle.fill")
+                            .statusColor(.green)
+                        // a caveat, not part of the success
+                        Text(PreflightReport.writesNotCheckedLine)
+                            .foregroundStyle(.secondary)
+                            .padding(.leading, 24)
+                    }
                 } else {
                     VStack(alignment: .leading, spacing: 6) {
                         if !preflight.missingPermissionTypes.isEmpty {

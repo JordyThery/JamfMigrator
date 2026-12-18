@@ -171,8 +171,8 @@ enum ClassicTransformer {
                 } else if isUpdate {
                     out = ClassicXML.replacing(pattern: "<password_sha256[^>]*>(.*?)</password_sha256>", in: out, with: "")
                     updateBlockReason = type.key == "ldapservers"
-                        ? "Set the LDAP bind password in Settings › Secrets"
-                        : "Set the directory binding password in Settings › Secrets"
+                        ? "Set the LDAP bind password in Settings › Secrets."
+                        : "Set the directory binding password in Settings › Secrets."
                 } else {
                     out = ClassicXML.replacing(pattern: "<password_sha256[^>]*>(.*?)</password_sha256>", in: out,
                                                with: "<password>\(placeholderSecret)</password>")
@@ -321,7 +321,7 @@ enum ClassicTransformer {
             if out.contains("password_sha256") {
                 if isUpdate {
                     out = ClassicXML.replacing(pattern: "<password_sha256[^>]*>(.*?)</password_sha256>", in: out, with: "")
-                    updateBlockReason = "This policy sets a local account password, which Jamf Pro doesn’t return; updating it would replace that password, so change the policy in Jamf Pro"
+                    updateBlockReason = "This policy sets a local account password, which Jamf Pro doesn’t return; updating it would replace that password, so change the policy in Jamf Pro."
                 } else {
                     out = ClassicXML.replacing(pattern: "<password_sha256[^>]*>(.*?)</password_sha256>", in: out,
                                                with: "<password>\(placeholderSecret)</password>")

@@ -126,7 +126,9 @@ struct PreflightReport: Sendable {
 
     /// The connection check's line when no type is flagged: it reads each
     /// type's list, so it can't vouch for writing.
-    static let readsEverythingLine = "Both tenants can read every selected type. Write permissions on the destination can’t be checked without writing."
+    static let readsEverythingLine = "Both tenants can read every selected type."
+    /// Said under it: the check can't vouch for writing.
+    static let writesNotCheckedLine = "Write permissions on the destination can’t be checked without writing."
 
     /// Why Blueprints and Compliance Benchmarks are left out: the one
     /// sentence everywhere the app says so.

@@ -148,7 +148,10 @@ struct MigrationPlan: Sendable, Codable {
     ///   Delete rows (`AppState.effectiveChangeCount`).
     func outcomeLine(checkedChanges: Int) -> String {
         if checkedChanges > 0 {
-            return "Select a type below or in the sidebar to review its objects, then Run."
+            // a plan Blocked as a whole never runs: the reason shows with Run
+            return blockedReason == nil
+                ? "Select a type below or in the sidebar to review its objects, then Run."
+                : "Select a type below or in the sidebar to review its objects."
         }
         if hasReadFailures {
             // a type that couldn't be read may still hold differences
