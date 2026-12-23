@@ -17,3 +17,15 @@ build/
 Jamf Migrator.app/
 JamfMigrator-*.zip
 hig-review/
+
+# Keys, archives and test results
+*.p8
+*.pem
+*.p12
+*.mobileprovision
+.env
+*.zip
+*.xcresult
+*.xcarchive
+*.profraw
+/*.png
