@@ -125,7 +125,6 @@ enum ClassicTransformer {
         comparingFixDiskPermissions(comparingSelfServiceNotifications(dictionary, typeKey: typeKey), typeKey: typeKey)
     }
 
-    /// Rewrites a source object's Classic XML for the destination.
     static let diskEncryptionConfigurationReason = "This policy applies a disk encryption configuration, which isn’t migrated; set it in the policy on the destination."
 
     /// Whether a policy's disk encryption block names a configuration
@@ -138,6 +137,7 @@ enum ClassicTransformer {
         }
     }
 
+    /// Rewrites a source object's Classic XML for the destination.
     static func transform(type: ObjectType, xml: String, context: TransformContext) -> TransformOutcome {
         var out = xml
         var warnings = [String]()
