@@ -663,10 +663,12 @@ actor MigrationEngine {
     private func loadPlatformGroupLookups() async throws {
         guard destIdsByName[platformGroupsKey] == nil else { return }
         let destGroups = try await MappingCatalog.platformGroups(on: dest)
-        destIdsByName[platformGroupsKey] = Dictionary(destGroups.map { ($0.name, $0.id) }, uniquingKeysWith: { first, _ in first })
-        destNamesById[platformGroupsKey] = Dictionary(destGroups.map { ($0.id, $0.name) }, uniquingKeysWith: { first, _ in first })
         let sourceGroups = try await MappingCatalog.platformGroups(on: source)
-        sourceNamesById[platformGroupsKey] = Dictionary(sourceGroups.map { ($0.id, $0.name) }, uniquingKeysWith: { first, _ in first })
+        // keyed by kind and name: a computer and a mobile device group can share a name
+        let lookups = MappingCatalog.platformGroupLookups(destination: destGroups, source: sourceGroups)
+        destIdsByName[platformGroupsKey] = lookups.destIdsByName
+        destNamesById[platformGroupsKey] = lookups.destNamesById
+        sourceNamesById[platformGroupsKey] = lookups.sourceNamesById
     }
 
     private func copyIcon(_ icon: SelfServiceIcon, type: ObjectType, destObjectId: String, warnings: inout [String]) async {

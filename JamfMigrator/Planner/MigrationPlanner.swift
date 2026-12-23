@@ -350,9 +350,13 @@ actor MigrationPlanner {
     static let deviceGroupKeys = ["smartcomputergroups", "staticcomputergroups",
                                   "smartmobiledevicegroups", "staticmobiledevicegroups"]
 
-    /// The device group names the run creates, of every group type.
+    /// The device groups the run creates, of every group type, as platform
+    /// group lookup keys (kind and name, `MappingCatalog.platformGroupKey`).
     static func plannedDeviceGroups(_ plannedCreates: [String: Set<String>]) -> Set<String> {
-        deviceGroupKeys.reduce(into: Set<String>()) { $0.formUnion(plannedCreates[$1] ?? []) }
+        deviceGroupKeys.reduce(into: Set<String>()) { keys, typeKey in
+            let kind = MappingCatalog.platformGroupKind(ofGroupType: typeKey)
+            keys.formUnion((plannedCreates[typeKey] ?? []).map { MappingCatalog.platformGroupKey(kind, $0) })
+        }
     }
 
     /// A SHA-256 of a compared payload, so Run can tell whether an object is
@@ -374,10 +378,13 @@ actor MigrationPlanner {
                                      plannedCreates: [String: Set<String>]) -> [PlannedDependency] {
         // a planned platform group is the device group the run creates
         var found = Set(recorded.map { dependency -> PlannedDependency in
-            guard dependency.typeKey == platformGroupsKey,
-                  let key = deviceGroupKeys.first(where: { plannedCreates[$0]?.contains(dependency.name) == true })
-            else { return dependency }
-            return PlannedDependency(typeKey: key, name: dependency.name)
+            guard dependency.typeKey == platformGroupsKey else { return dependency }
+            let name = MappingCatalog.platformGroupName(dependency.name)
+            guard let key = deviceGroupKeys.first(where: {
+                MappingCatalog.platformGroupKey(MappingCatalog.platformGroupKind(ofGroupType: $0), name) == dependency.name
+                    && plannedCreates[$0]?.contains(name) == true
+            }) else { return dependency }
+            return PlannedDependency(typeKey: key, name: name)
         })
         if type.api.isClassic {
             var names: [String] = []
@@ -678,10 +685,12 @@ actor MigrationPlanner {
     private func loadPlatformGroupLookups() async throws {
         guard destIdsByName[platformGroupsKey] == nil else { return }
         let destGroups = try await MappingCatalog.platformGroups(on: dest)
-        destIdsByName[platformGroupsKey] = Dictionary(destGroups.map { ($0.name, $0.id) }, uniquingKeysWith: { first, _ in first })
-        destNamesById[platformGroupsKey] = Dictionary(destGroups.map { ($0.id, $0.name) }, uniquingKeysWith: { first, _ in first })
         let sourceGroups = try await MappingCatalog.platformGroups(on: source)
-        sourceNamesById[platformGroupsKey] = Dictionary(sourceGroups.map { ($0.id, $0.name) }, uniquingKeysWith: { first, _ in first })
+        // keyed by kind and name: a computer and a mobile device group can share a name
+        let lookups = MappingCatalog.platformGroupLookups(destination: destGroups, source: sourceGroups)
+        destIdsByName[platformGroupsKey] = lookups.destIdsByName
+        destNamesById[platformGroupsKey] = lookups.destNamesById
+        sourceNamesById[platformGroupsKey] = lookups.sourceNamesById
     }
 
     /// The nested block ids a PreStage PUT must echo.

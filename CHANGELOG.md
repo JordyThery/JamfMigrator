@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Blueprints and Compliance Benchmarks scoped to a device group now go to the group of the same kind on the destination when a computer group and a mobile device group share a name. When the destination has two groups of one kind with that name, the Blueprint or Benchmark is held back with the reason.
 - When the destination refuses a Self Service icon, the run report names the privileges that allow the upload; any one of them is enough.
 
 ## 1.4.1 — 2026-12-18

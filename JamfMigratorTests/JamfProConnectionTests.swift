@@ -323,7 +323,8 @@ struct PagedListTests {
         let groups = try await MappingCatalog.platformGroups(on: JamfPlatform.Client.fake(session: session))
 
         #expect(groups.count == 201)
-        #expect(groups.last == ObjectRef(id: "uuid-200", name: "Last"))
+        #expect(groups.last?.id == "uuid-200")
+        #expect(groups.last.map { MappingCatalog.platformGroupName($0.name) } == "Last")
     }
 }
 

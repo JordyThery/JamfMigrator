@@ -432,7 +432,7 @@ enum ProTransformer {
                    let destUuid = context.destId(platformGroupsKey, named: name) {
                     remapped.append(destUuid)
                 } else {
-                    return .blocked(reason: "A scoped device group doesn’t exist on the destination.")
+                    return .blocked(reason: "A scoped device group doesn’t exist on the destination, or more than one device group of its kind has its name there.")
                 }
             }
             scope["deviceGroups"] = remapped
@@ -441,7 +441,7 @@ enum ProTransformer {
         if var predicate = out["activationPredicate"] as? String, !predicate.isEmpty {
             for (uuid, name) in context.sourceNamesById[platformGroupsKey] ?? [:] where predicate.contains(uuid) {
                 guard let destUuid = context.destId(platformGroupsKey, named: name) else {
-                    return .blocked(reason: "The activation predicate references a device group that doesn’t exist on the destination.")
+                    return .blocked(reason: "The activation predicate references a device group that doesn’t exist on the destination, or more than one device group of its kind has its name there.")
                 }
                 predicate = predicate.replacingOccurrences(of: uuid, with: destUuid)
             }
@@ -513,7 +513,7 @@ enum ProTransformer {
                    let destUuid = context.destId(platformGroupsKey, named: name) {
                     remapped.append(destUuid)
                 } else {
-                    return .blocked(reason: "A targeted device group doesn’t exist on the destination.")
+                    return .blocked(reason: "A targeted device group doesn’t exist on the destination, or more than one device group of its kind has its name there.")
                 }
             }
             target["deviceGroups"] = remapped

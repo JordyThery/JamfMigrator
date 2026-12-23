@@ -191,7 +191,7 @@ struct ReferencesAreResolvedTests {
             destId: nil, destPayload: nil,
             inputs: MigrationPlanner.ComparisonInputs(
                 destIdsByName: [:], destNamesById: [:],
-                sourceNamesById: [platformGroupsKey: ["SRC-UUID": "Laptops"]],
+                sourceNamesById: [platformGroupsKey: ["SRC-UUID": MappingCatalog.platformGroupKey(.computer, "Laptops")]],
                 plannedCreates: ["staticcomputergroups": ["Laptops"]], secrets: [:],
                 included: ["staticcomputergroups", "blueprints"], mappings: TenantMappings()))
         #expect(plan.change == .create)
