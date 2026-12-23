@@ -221,8 +221,10 @@ zip, quit, and swap the app in Applications.
 - **Connection**: Source and Destination (or the tenant in delete mode),
   **Edit Tenants…** and **Demo Mode**.
 - **Migration**: **Enter Delete Mode** / **Leave Delete Mode** (⌘D),
-  **Preview** (⇧⌘P), **Run** (⌘R), **Show Last Run Results**, **Clone
-  Tenant…** (in Copy) and **Wipe Tenant…** (in delete mode).
+  **Preview** (⇧⌘P), **Run** (⌘R), **Show Last Run Results**, **Check All
+  Object Types** / **Uncheck All Object Types**, **Check All in This Type** /
+  **Uncheck All in This Type** (the type on screen), **Clone Tenant…** (in
+  Copy) and **Wipe Tenant…** (in delete mode).
 
 ### Settings
 
