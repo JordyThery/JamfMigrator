@@ -62,3 +62,106 @@ struct SameNamedDeviceGroupsTests {
         if case .blocked = plan.change {} else { Issue.record("expected Blocked, got \(plan.change)") }
     }
 }
+
+private func write(_ outcome: TransformOutcome) throws -> TransformedObject {
+    guard case .write(let object) = outcome else {
+        Issue.record("expected a write, got \(outcome)")
+        throw CancellationError()
+    }
+    return object
+}
+
+private func json(_ object: TransformedObject) throws -> [String: Any] {
+    try #require(try JSONSerialization.jsonObject(with: object.body) as? [String: Any])
+}
+
+private func isBlocked(_ outcome: TransformOutcome) -> String? {
+    if case .blocked(let reason) = outcome { return reason }
+    return nil
+}
+
+struct ReviewTransformTests {
+    @Test func enrollmentCustomizationWarnsAboutPanesAndDropsTheIconAddress() throws {
+        let source: [String: Any] = ["id": "6", "displayName": "Welcome", "siteId": "-1",
+                                     "enrollmentCustomizationBrandingSettings": ["textColor": "000000",
+                                                                                 "iconUrl": "https://source.example/api/v2/enrollment-customizations/images/3"]]
+        let object = try write(ProTransformer.transform(type: ObjectRegistry.type("enrollmentcustomizations")!, json: source,
+                                                        context: TransformContext()))
+        let branding = try json(object)["enrollmentCustomizationBrandingSettings"] as? [String: Any]
+        #expect(branding?["iconUrl"] == nil)
+        #expect(branding?["textColor"] as? String == "000000")
+        #expect(object.warnings.contains("The branding image isn’t copied; upload it again on the destination."))
+        #expect(object.warnings.contains("Panes (single sign-on, LDAP and text) aren’t copied; add them on the destination."))
+    }
+
+    @Test func aPolicyWithADiskEncryptionConfigurationIsBlocked() {
+        let xml = "<policy><general><id>10</id><name>FileVault</name></general><disk_encryption><action>apply</action><disk_encryption_configuration_id>3</disk_encryption_configuration_id><remediate_disk_encryption_configuration_id>0</remediate_disk_encryption_configuration_id></disk_encryption></policy>"
+        let outcome = ClassicTransformer.transform(type: ObjectRegistry.type("policies")!, xml: xml, context: TransformContext())
+        #expect(isBlocked(outcome) == ClassicTransformer.diskEncryptionConfigurationReason)
+        let none = "<policy><general><id>10</id><name>Other</name></general><disk_encryption><action>none</action><disk_encryption_configuration_id>0</disk_encryption_configuration_id></disk_encryption></policy>"
+        #expect(isBlocked(ClassicTransformer.transform(type: ObjectRegistry.type("policies")!, xml: none, context: TransformContext())) == nil)
+    }
+
+    @Test func anAccountsLDAPServerIsMatchedByName() throws {
+        var context = TransformContext()
+        context.sourceNamesById = ["ldapservers": ["4": "Corp AD"]]
+        context.destIdsByName = ["ldapservers": ["Corp AD": "9"]]
+        let account: [String: Any] = ["id": "2", "username": "jdoe", "ldapServerId": 4, "privilegeLevel": "CUSTOM", "siteId": -1]
+        let object = try write(ProTransformer.transform(type: ObjectRegistry.type("jamfusers")!, json: account, context: context))
+        #expect(try json(object)["ldapServerId"] as? Int == 9)
+        #expect(object.warnings.contains { $0.hasPrefix("Custom privileges aren’t in the Jamf Pro API") })
+        // not on the destination: Blocked
+        context.destIdsByName = ["ldapservers": [:]]
+        #expect(isBlocked(ProTransformer.transform(type: ObjectRegistry.type("jamfusers")!, json: account, context: context)) != nil)
+        #expect(ObjectRegistry.type("jamfusers")!.dependencies.contains("ldapservers"))
+    }
+
+    @Test func distributionPointBackupAndPasswords() throws {
+        var context = TransformContext()
+        context.sourceNamesById = ["distributionpoints": ["5": "Backup DP"]]
+        context.destIdsByName = ["distributionpoints": ["Backup DP": "12"]]
+        let point: [String: Any] = ["id": "4", "name": "Main DP", "backupDistributionPointId": "5"]
+        let created = try write(ProTransformer.transform(type: ObjectRegistry.type("distributionpoints")!, json: point, context: context))
+        #expect(try json(created)["backupDistributionPointId"] as? String == "12")
+        #expect(created.updateBlockReason == nil)
+        context.action = .update(destId: "7")
+        let updated = try write(ProTransformer.transform(type: ObjectRegistry.type("distributionpoints")!, json: point, context: context))
+        #expect(updated.updateBlockReason != nil)
+        context.secrets = ["fsrw": "rw-secret", "fsro": "ro-secret"]
+        let withSecrets = try write(ProTransformer.transform(type: ObjectRegistry.type("distributionpoints")!, json: point, context: context))
+        #expect(withSecrets.updateBlockReason == nil)
+        var ssh = point
+        ssh["sshUsername"] = "jamf"
+        #expect(try write(ProTransformer.transform(type: ObjectRegistry.type("distributionpoints")!, json: ssh, context: context)).updateBlockReason != nil)
+        context.destIdsByName = [:]
+        let unmapped = try write(ProTransformer.transform(type: ObjectRegistry.type("distributionpoints")!, json: point, context: context))
+        #expect(try json(unmapped)["backupDistributionPointId"] == nil)
+    }
+
+    @Test func smtpIsSentAsMergePatch() throws {
+        let object = try write(ProTransformer.transform(type: ObjectRegistry.type("smtpserver")!, json: ["enabled": false],
+                                                        context: TransformContext()))
+        #expect(object.contentType == "application/merge-patch+json")
+    }
+
+    @Test func preStageDeviceNamesLoseTheirIds() throws {
+        let source: [String: Any] = ["id": "1", "displayName": "iPads", "versionLock": 1,
+                                     "names": ["assignNamesUsing": "List of Names",
+                                               "prestageDeviceNames": [["id": "31", "deviceName": "iPad-01", "used": true]]]]
+        let object = try write(ProTransformer.transform(type: ObjectRegistry.type("mobiledeviceprestages")!, json: source,
+                                                        context: TransformContext()))
+        let names = try json(object)["names"] as? [String: Any]
+        #expect(names?["prestageDeviceNames"] as? [[String: String]] == [["deviceName": "iPad-01"]])
+    }
+
+    @Test func aPatchTitlesMissingSiteIsWarned() throws {
+        var context = TransformContext()
+        context.sourceNamesById = ["sites": ["2": "HQ"]]
+        let title: [String: Any] = ["id": "3", "displayName": "Chrome", "siteId": "2", "categoryId": "-1", "softwareTitleNameId": "0BC", "patchSourceName": "Jamf"]
+        let object = try write(ProTransformer.transform(type: ObjectRegistry.type("patchsoftwaretitles")!, json: title, context: context))
+        #expect(object.warnings.contains("The site doesn’t exist on the destination; the object is written without one."))
+        let noSite: [String: Any] = ["id": "3", "displayName": "Chrome", "siteId": "-1", "siteName": "None", "categoryId": "-1", "softwareTitleNameId": "0BC", "patchSourceName": "Jamf"]
+        let quiet = try write(ProTransformer.transform(type: ObjectRegistry.type("patchsoftwaretitles")!, json: noSite, context: context))
+        #expect(!quiet.warnings.contains { $0.contains("site") })
+    }
+}

@@ -226,7 +226,7 @@ enum ObjectRegistry {
                    api: .pro(version: 1, resource: "accounts"), listShape: .proPaginated,
                    access: .crud("accounts", read: .readAccounts, create: .createAccounts, update: .updateAccounts, delete: .deleteAccounts),
                    nameKey: "username",
-                   dependencies: ["sites"], secretFields: ["password"]),
+                   dependencies: ["sites", "ldapservers"], secretFields: ["password"]),
         ObjectType(key: "jamfgroups", displayName: "Jamf group accounts", step: 5,
                    api: .classic(resource: "accounts", idPath: "groupid"),
                    listShape: .classicAccounts(sub: "groups"),

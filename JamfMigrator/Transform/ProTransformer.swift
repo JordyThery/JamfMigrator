@@ -15,6 +15,9 @@ enum ProTransformer {
         var out = json
         var warnings = [String]()
         var patchSubscription: PatchSubscription? = nil
+        var updateBlockReason: String? = nil
+        let isUpdate: Bool
+        if case .update = context.action { isUpdate = true } else { isUpdate = false }
 
         out["id"] = nil
         // drop JSON nulls so they don't overwrite destination defaults
@@ -71,7 +74,9 @@ enum ProTransformer {
             }
             do {
                 let body = try JSONSerialization.data(withJSONObject: out, options: [.sortedKeys])
-                return .write(TransformedObject(body: body, contentType: "application/json", warnings: warnings))
+                // Jamf's reference lists only merge-patch for the SMTP server's PUT
+                let contentType = type.key == "smtpserver" ? "application/merge-patch+json" : "application/json"
+                return .write(TransformedObject(body: body, contentType: contentType, warnings: warnings))
             } catch {
                 return .blocked(reason: "The payload couldn’t be encoded: \(error.localizedDescription)")
             }
@@ -105,10 +110,43 @@ enum ProTransformer {
             if context.secrets["fsrw"] == nil || context.secrets["fsro"] == nil {
                 warnings.append("File-share passwords aren’t returned by the API; set them in Settings › Secrets or on the destination.")
             }
+            // an Update is a full PUT: a password it leaves out may be cleared
+            // (WATCHLIST, "Passwords left out of an Update"), so it is only
+            // written when every password it needs is known
+            let usesHTTPSPassword = out["httpsUsernamePasswordRequired"] as? Bool == true
+            let usesSSHPassword = !((out["sshUsername"] as? String) ?? "").isEmpty
+            if isUpdate && (context.secrets["fsrw"] == nil || context.secrets["fsro"] == nil || usesHTTPSPassword || usesSSHPassword) {
+                updateBlockReason = usesHTTPSPassword || usesSSHPassword
+                    ? "This distribution point uses an HTTPS or SSH password, which Jamf Pro doesn’t return; updating it could clear that password, so change it in Jamf Pro."
+                    : "Set the file-share passwords in Settings › Secrets; updating without them could clear the passwords on the destination."
+            }
+            // the backup points at another distribution point by the source's id
+            if let backup = out["backupDistributionPointId"].map({ "\($0)" }), !backup.isEmpty, backup != "-1", backup != "0" {
+                if let name = context.sourceName(type.key, id: backup), let destBackup = context.destId(type.key, named: name) {
+                    out["backupDistributionPointId"] = destBackup
+                } else {
+                    out["backupDistributionPointId"] = nil
+                    warnings.append("The backup distribution point isn’t on the destination; the distribution point is written without one.")
+                }
+            }
 
         case "jamfusers":
-            out["password"] = nil
+            // `plainPassword` is write-only: never returned, never sent
+            out["plainPassword"] = nil
             remapSite(&out, context: context, warnings: &warnings)
+            // a directory account names its LDAP server by the source's id
+            let ldapId = out["ldapServerId"].map { "\($0)" } ?? ""
+            if !ldapId.isEmpty, ldapId != "-1", ldapId != "0", ldapId != "<null>" {
+                guard let name = context.sourceName("ldapservers", id: ldapId),
+                      let destLdapId = context.destId("ldapservers", named: name) else {
+                    return .blocked(reason: "The account’s LDAP server doesn’t exist on the destination.")
+                }
+                out["ldapServerId"] = Int(destLdapId) ?? destLdapId
+            }
+            // a Custom privilege set isn't in the Jamf Pro API: only its name would arrive
+            if (out["privilegeLevel"] as? String)?.uppercased() == "CUSTOM" {
+                warnings.append("Custom privileges aren’t in the Jamf Pro API; set this account’s privileges on the destination.")
+            }
             warnings.append("Account passwords aren’t returned by the API; new local accounts need one set on the destination.")
 
         case "smartcomputergroups", "smartmobiledevicegroups":
@@ -169,7 +207,12 @@ enum ProTransformer {
             if siteName?.isEmpty != false {
                 siteName = context.sourceName("sites", id: "\(out["siteId"] ?? "")")
             }
-            out["siteId"] = siteName.flatMap { context.destId("sites", named: $0) } ?? "-1"
+            let destSiteId = siteName.flatMap { context.destId("sites", named: $0) }
+            let sourceSiteId = "\(out["siteId"] ?? "")"
+            if destSiteId == nil, !["", "-1", "<null>"].contains(sourceSiteId), let siteName, !siteName.isEmpty {
+                warnings.append("The site doesn’t exist on the destination; the object is written without one.")
+            }
+            out["siteId"] = destSiteId ?? "-1"
             out["siteName"] = nil
             var updatedPackages = [[String: String]]()
             for package in out["packages"] as? [[String: Any]] ?? [] {
@@ -238,9 +281,18 @@ enum ProTransformer {
 
         case "enrollmentcustomizations":
             remapSite(&out, context: context, warnings: &warnings)
-            if out["brandingSettings"] != nil {
-                warnings.append("Branding images aren’t copied; re-upload them on the destination.")
+            // the branding image's address is the source tenant's: never written
+            // (and not compared), and the image is uploaded again by hand
+            for key in ["enrollmentCustomizationBrandingSettings", "brandingSettings"] {
+                guard var branding = out[key] as? [String: Any] else { continue }
+                if let icon = branding["iconUrl"] as? String, !icon.isEmpty {
+                    warnings.append("The branding image isn’t copied; upload it again on the destination.")
+                }
+                branding["iconUrl"] = nil
+                out[key] = branding
             }
+            // the panes live behind another endpoint the app doesn't copy
+            warnings.append("Panes (single sign-on, LDAP and text) aren’t copied; add them on the destination.")
 
         case "computerprestages", "mobiledeviceprestages":
             return transformPreStage(type: type, source: out, context: context, warnings: &warnings)
@@ -262,7 +314,7 @@ enum ProTransformer {
             // otherwise)
             let contentType = type.key == "patchsoftwaretitles" ? "application/merge-patch+json" : "application/json"
             return .write(TransformedObject(body: body, contentType: contentType, warnings: warnings,
-                                            patchSubscription: patchSubscription))
+                                            patchSubscription: patchSubscription, updateBlockReason: updateBlockReason))
         } catch {
             return .blocked(reason: "The payload couldn’t be encoded: \(error.localizedDescription)")
         }
@@ -295,6 +347,18 @@ enum ProTransformer {
         if case .update = context.action { isUpdate = true } else { isUpdate = false }
 
         out["profileUuid"] = nil
+
+        // the device names list: each entry's id and whether it was used are
+        // the source tenant's own (never compared, never sent)
+        if var names = out["names"] as? [String: Any], let list = names["prestageDeviceNames"] as? [[String: Any]] {
+            names["prestageDeviceNames"] = list.map { entry -> [String: Any] in
+                var entry = entry
+                entry["id"] = nil
+                entry["used"] = nil
+                return entry
+            }
+            out["names"] = names
+        }
 
         // ADE instance: devices belong to each tenant's own token
         let adeId = "\(out["deviceEnrollmentProgramInstanceId"] ?? "")"

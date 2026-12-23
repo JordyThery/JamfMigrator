@@ -58,7 +58,7 @@ whole type is blocked in the dry run.
 | 4 | Packages | `packages` | Packages | Categories |
 | 4 | Distribution points | `distribution-points` | Distribution Points | — |
 | 5 | LDAP servers | `ldap-servers` | LDAP Servers | — |
-| 5 | Jamf user accounts | `accounts` | Accounts | Sites |
+| 5 | Jamf user accounts | `accounts` | Accounts | Sites, LDAP servers |
 | 5 | Jamf group accounts | `accounts` | Accounts | Sites, LDAP servers |
 | 5 | Users | `users` | User | Sites |
 | 5 | User groups | `user-groups` | Smart User Groups, Static User Groups | Users, Sites |

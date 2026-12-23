@@ -79,7 +79,7 @@ labels every object:
 | 6 | Smart and static computer and mobile device groups, advanced searches |
 | 7 | Configuration profiles, Mac and mobile device apps (with their Self Service icons), eBooks, classes, restricted and licensed software, printers, Dock items |
 | 8 | Policies (with their Self Service icons), patch management titles and policies, App Installers |
-| 9 | Enrollment customizations |
+| 9 | Enrollment customizations (without their panes and branding image: add those on the destination) |
 | 10 | Computer and mobile device PreStages (with ADE and distribution point mapping) |
 | 11 | Blueprints *(Jamf Platform API only)*: deployed on the destination only when deployed on the source; an out-of-date one is deployed with a warning |
 | 12 | Compliance Benchmarks *(Jamf Platform API only)* |
@@ -291,7 +291,7 @@ and so on), to match them by name.
 | Scripts — Read, Create, Update, Delete (`scripts:read`, `scripts:create`, `scripts:update`, `scripts:delete`) | Optional. Copying scripts; policies also read them | `GET pro/v1/scripts`, `POST pro/v1/scripts` |
 | Packages — Read, Create, Update, Delete (`packages:read`, `packages:create`, `packages:update`, `packages:delete`) | Optional. Copying package records; policies, patch titles and Computer PreStages also read them | `GET pro/v1/packages`, `POST pro/v1/packages` |
 | Distribution points — Read, Create, Update, Delete (`distribution-points:read`, `distribution-points:create`, `distribution-points:update`, `distribution-points:delete`) | Optional. Copying distribution points; Clone Tenant’s Prepare step maps them; policies and Computer PreStages also read them | `GET pro/v1/distribution-points`, `POST pro/v1/distribution-points` |
-| LDAP / cloud IdP — Read, Create, Update, Delete (`ldap-servers:read`, `ldap-servers:create`, `ldap-servers:update`, `ldap-servers:delete`) | Optional. Copying LDAP servers; Jamf group accounts also read them | `GET proclassic/ldapservers`, `POST …/ldapservers/id/0` |
+| LDAP / cloud IdP — Read, Create, Update, Delete (`ldap-servers:read`, `ldap-servers:create`, `ldap-servers:update`, `ldap-servers:delete`) | Optional. Copying LDAP servers; Jamf user and group accounts also read them | `GET proclassic/ldapservers`, `POST …/ldapservers/id/0` |
 | Admin account — Read, Create, Update, Delete (`accounts:read`, `accounts:create`, `accounts:update`, `accounts:delete`) | Optional. Copying Jamf Pro user and group accounts; delete mode and Wipe Tenant read them to keep the administrator accounts | `GET pro/v1/accounts`, `GET proclassic/accounts` |
 | Users — Read, Create, Update, Delete (`users:read`, `users:create`, `users:update`, `users:delete`) | Optional. Copying users; user groups also read them | `GET proclassic/users`, `POST …/users/id/0` |
 | User groups — Read, Create, Update, Delete (`user-groups:read`, `user-groups:create`, `user-groups:update`, `user-groups:delete`) | Optional. Copying smart and static user groups; classes also read them | `GET proclassic/usergroups`, `POST …/usergroups/id/0` |
@@ -345,7 +345,7 @@ Self Service icons are uploaded to the destination with `POST pro/v1/icon`. For 
 | Read Scripts, Create Scripts, Update Scripts, Delete Scripts | Optional. Copying scripts; policies also read them | `GET api/v1/scripts`, `POST api/v1/scripts` |
 | Read Packages, Create Packages, Update Packages, Delete Packages | Optional. Copying package records; policies, patch titles and Computer PreStages also read them | `GET api/v1/packages`, `POST api/v1/packages` |
 | Read Distribution Points, Create Distribution Points, Update Distribution Points, Delete Distribution Points | Optional. Copying distribution points (Update also needs Read); Clone Tenant’s Prepare step maps them | `GET api/v1/distribution-points`, `POST api/v1/distribution-points` |
-| Read LDAP Servers, Create LDAP Servers, Update LDAP Servers, Delete LDAP Servers | Optional. Copying LDAP servers; Jamf group accounts also read them | `GET JSSResource/ldapservers`, `POST …/ldapservers/id/0` |
+| Read LDAP Servers, Create LDAP Servers, Update LDAP Servers, Delete LDAP Servers | Optional. Copying LDAP servers; Jamf user and group accounts also read them | `GET JSSResource/ldapservers`, `POST …/ldapservers/id/0` |
 | Read Accounts, Create Accounts, Update Accounts, Delete Accounts | Optional. Copying Jamf Pro user and group accounts; delete mode and Wipe Tenant read them to keep the administrator accounts | `GET api/v1/accounts`, `GET JSSResource/accounts` |
 | Read User, Create User, Update User, Delete User | Optional. Copying users; user groups also read them | `GET JSSResource/users`, `POST …/users/id/0` |
 | Read Smart User Groups, Create Smart User Groups, Update Smart User Groups, Delete Smart User Groups | Optional. Copying user groups (with the static ones); classes also read them | `GET JSSResource/usergroups`, `POST …/usergroups/id/0` |

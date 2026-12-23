@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- Preview and the run report say that an enrollment customization’s panes and branding image aren’t copied, and the source’s image address is no longer written to the destination.
+- A policy that applies a disk encryption configuration is held back with the reason, instead of pointing at another configuration on the destination.
+- A Jamf Pro user account that signs in through LDAP keeps its LDAP server on the destination (matched by name; held back when the server isn’t there). An account with Custom privileges is copied with a warning to set its privileges on the destination.
+- A distribution point keeps its backup distribution point on the destination, and an update that could clear its passwords is held back with the reason.
+- The SMTP server settings are sent in the format Jamf Pro’s API documents.
+- Mobile device PreStages with a list of device names no longer show as changed after every run.
+- A patch management title whose site isn’t on the destination now says so.
 - Blueprints and Compliance Benchmarks scoped to a device group now go to the group of the same kind on the destination when a computer group and a mobile device group share a name. When the destination has two groups of one kind with that name, the Blueprint or Benchmark is held back with the reason.
 - When the destination refuses a Self Service icon, the run report names the privileges that allow the upload; any one of them is enough.
 
