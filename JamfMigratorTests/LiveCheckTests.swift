@@ -259,10 +259,17 @@ enum TestKind: String, CaseIterable {
 
     init?(resource: String) {
         let normalized = Ledger.Item(target: "", resource: resource, id: "", name: "").resource
-        guard let kind = Self.allCases.first(where: {
-            Ledger.Item(target: "", resource: $0.resource, id: "", name: "").resource == normalized
+        guard let kind = Self.allCases.first(where: { kind in
+            kind.ledgerNames.contains { Ledger.Item(target: "", resource: $0, id: "", name: "").resource == normalized }
         }) else { return nil }
         self = kind
+    }
+
+    /// Every name the ledger may use: JTKit 2 records Jamf Pro's static
+    /// groups with their family (`computer-groups/static-groups`), while a
+    /// sweep or an earlier run's ledger can still say `static-groups`.
+    private var ledgerNames: [String] {
+        self == .staticGroup ? [resource, "static-groups"] : [resource]
     }
 
     func deletePath(id: String) -> String {
