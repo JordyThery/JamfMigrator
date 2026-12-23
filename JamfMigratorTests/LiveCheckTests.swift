@@ -251,7 +251,7 @@ enum TestKind: String, CaseIterable {
         case .policy: "policies"
         case .profile: "osxconfigurationprofiles"
         case .script: "scripts"
-        case .staticGroup: "static-groups"
+        case .staticGroup: "computer-groups/static-groups"
         case .classicGroup: "computergroups"
         case .category: "categories"
         }
