@@ -54,8 +54,10 @@ struct WipeWizard: View {
                     .padding()
                     .environment(\.wizardNavigation, WizardNavigation(
                         close: {
-                            // the Preview or Backup going on (they only read) stops with the wizard
+                            // the Preview or Backup going on (they only read) stops with the wizard;
+                            // its problem was shown here, not again as an alert
                             appState.stopReading()
+                            appState.lastError = nil
                             dismiss()
                         },
                         canClose: !appState.isRunning))
@@ -172,12 +174,27 @@ struct WipeWizard: View {
             Section("3 — Confirm") {
                 TextField("Type the tenant’s name: \(tenantName)", text: $typedName)
                     .autocorrectionDisabled()
+                // the name must match exactly, case and spaces included
+                if nameMatches {
+                    StatusLabel("Name matches", systemImage: "checkmark.circle.fill", color: .green)
+                        .font(.callout)
+                } else {
+                    Text("Type the name exactly as shown: \(tenantName)")
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                }
                 Button("Delete \(Plural.count(deleteCount, "Object")) from \(tenantName)", role: .destructive) {
                     started = appState.run()
                 }
                 .disabled(!allGatesPass)
                 .help(allGatesPass ? "Deletes the checked objects from \(tenantName). This can’t be undone."
                       : appState.plan?.blockedReason ?? "Finish the preview and the backup, and type the tenant’s name exactly.")
+                // why Delete is off; the plan's own block shows in section 1
+                if !allGatesPass, appState.plan?.blockedReason == nil, let gate = firstUnmetGate {
+                    Label(gate, systemImage: "info.circle")
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                }
             }
         }
         .formStyle(.grouped)
@@ -189,6 +206,34 @@ struct WipeWizard: View {
 
     private var allGatesPass: Bool {
         appState.wipeGatesPass(typedName: typedName, backupSkipped: backupSkipped)
+    }
+
+    private var nameMatches: Bool {
+        Self.nameMatches(typedName, tenantName: appState.destTenant?.name)
+    }
+
+    private var firstUnmetGate: String? {
+        Self.firstUnmetGate(plan: appState.plan, backup: appState.backupResult,
+                            backupSkipped: backupSkipped, typedName: typedName,
+                            tenantName: appState.destTenant?.name)
+    }
+
+    /// The typed name matches the tenant's exactly, case and spaces
+    /// included, as `AppState.wipeGatesPass` needs.
+    static func nameMatches(_ typedName: String, tenantName: String?) -> Bool {
+        tenantName.map { typedName == $0 } ?? false
+    }
+
+    /// The preview, the backup or the name, whichever comes first and isn't
+    /// done yet; nil when those three are done.
+    static func firstUnmetGate(plan: MigrationPlan?, backup: BackupResult?, backupSkipped: Bool,
+                               typedName: String, tenantName: String?) -> String? {
+        guard let plan, plan.mode == .delete else { return "Finish the preview first." }
+        if !backupSkipped, backup?.covers(plan) != true {
+            return "Make a backup of this preview first, or skip it."
+        }
+        if !nameMatches(typedName, tenantName: tenantName) { return "Type the tenant’s name to turn on Delete." }
+        return nil
     }
 
     // MARK: Run and leftovers
@@ -222,6 +267,7 @@ struct WipeWizard: View {
                 }
                 .font(.headline)
                 RunFileProblems(report: report)
+                RunReportLine()
                 if !leftovers.isEmpty {
                     List {
                         Section(NotDoneRow.heading(.delete)) {

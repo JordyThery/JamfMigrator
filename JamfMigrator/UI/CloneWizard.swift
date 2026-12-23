@@ -44,6 +44,8 @@ struct CloneWizard: View {
                 Text("Clone \(appState.sourceTenant?.name ?? "?") → \(appState.destTenant?.name ?? "?")")
                     .font(.title2.weight(.semibold))
                     .accessibilityAddTraits(.isHeader)
+                    // without the arrow and question marks, read aloud otherwise
+                    .accessibilityLabel("Clone \(appState.sourceTenant?.name ?? "no source chosen") to \(appState.destTenant?.name ?? "no destination chosen")")
                 Spacer()
             }
             .padding()
@@ -71,8 +73,10 @@ struct CloneWizard: View {
             .safeAreaInset(edge: .top, spacing: 0) { WizardProblem() }
             .environment(\.wizardNavigation, WizardNavigation(
                 close: {
-                    // a read going on (it only reads) stops with the wizard
+                    // a read going on (it only reads) stops with the wizard;
+                    // its problem was shown here, not again as an alert
                     appState.stopReading()
+                    appState.lastError = nil
                     dismiss()
                 },
                 back: Self.previous(of: step).map { previous in { step = previous } },
@@ -506,6 +510,12 @@ private struct PreviewStep: View {
                     countRow("Blocked", counts.blocked)
                 }
                 ReadFailureBanner(plan: plan)
+                // why Continue is off, as the Run step says it
+                if let reason = appState.runBlockedReason, !CloneWizard.canContinue(plan: plan, canRun: appState.canRun) {
+                    Label(reason, systemImage: "info.circle")
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                }
                 Text("Close the wizard to review every object and its diff in the main window; the plan stays loaded.")
                     .font(.callout)
                     .foregroundStyle(.secondary)
@@ -600,12 +610,7 @@ private struct RunStep: View {
                         }
                     }
                 }
-                if let url = appState.reportFileURL {
-                    Button("Show Report in Finder") {
-                        NSWorkspace.shared.activateFileViewerSelecting([url])
-                    }
-                    .help("The report of this run is saved in \(appState.runReportsLocation).")
-                }
+                RunReportLine()
             } else if let plan = appState.plan, plan.hasReadFailures, appState.effectiveChangeCount == 0 {
                 ReadFailureBanner(plan: plan)
             } else if let blocked = appState.plan?.blockedNothingToRunLine {
@@ -700,6 +705,8 @@ private struct VerifyStep: View {
                             Text("\(result.sourceCount) source / \(result.destCount.map(String.init) ?? "?") destination")
                                 .font(.caption.monospacedDigit())
                                 .foregroundStyle(.secondary)
+                                .accessibilityLabel("\(result.sourceCount) on the source, "
+                                                    + (result.destCount.map { "\($0) on the destination" } ?? "destination count unknown"))
                         }
                         if let reason = result.notChecked {
                             Label("Not checked: \(reason)", systemImage: "questionmark.circle")
@@ -717,6 +724,7 @@ private struct VerifyStep: View {
                                 .foregroundStyle(.secondary)
                         }
                     }
+                    .accessibilityElement(children: .combine)
                 }
                 Button("Export Report…") { exportReport(report) }
             } else if appState.verifyStopped {

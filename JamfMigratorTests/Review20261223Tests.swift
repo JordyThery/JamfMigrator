@@ -230,3 +230,47 @@ struct EnrollmentCustomizationImageTests {
         #expect(updated.change == .update(destId: "11"))
     }
 }
+
+/// Wipe's Confirm step says on screen which gate is still to do.
+struct WipeGateLineTests {
+    private func deletePlan() -> MigrationPlan {
+        MigrationPlan(mode: .delete, entries: [ObjectPlan(typeKey: "categories", objectId: "1", name: "Alpha", change: .delete)],
+                      typeKeys: ["categories"])
+    }
+
+    @Test func withoutAPreviewThePreviewComesFirst() {
+        #expect(WipeWizard.firstUnmetGate(plan: nil, backup: nil, backupSkipped: false,
+                                          typedName: "Test", tenantName: "Test") == "Finish the preview first.")
+        let copy = MigrationPlan(mode: .copy, entries: [], typeKeys: [])
+        #expect(WipeWizard.firstUnmetGate(plan: copy, backup: nil, backupSkipped: true,
+                                          typedName: "Test", tenantName: "Test") == "Finish the preview first.")
+    }
+
+    @Test func theBackupComesBeforeTheName() {
+        let plan = deletePlan()
+        #expect(WipeWizard.firstUnmetGate(plan: plan, backup: nil, backupSkipped: false,
+                                          typedName: "", tenantName: "Test") == "Make a backup of this preview first, or skip it.")
+        // a backup of another Preview doesn't count
+        let other = BackupResult(root: URL(fileURLWithPath: "/tmp"), typeKeys: ["categories"], planId: UUID())
+        #expect(WipeWizard.firstUnmetGate(plan: plan, backup: other, backupSkipped: false,
+                                          typedName: "Test", tenantName: "Test") == "Make a backup of this preview first, or skip it.")
+    }
+
+    @Test func afterTheBackupOrItsSkipTheNameIsLeft() {
+        let plan = deletePlan()
+        let backup = BackupResult(root: URL(fileURLWithPath: "/tmp"), typeKeys: ["categories"], planId: plan.id)
+        #expect(WipeWizard.firstUnmetGate(plan: plan, backup: backup, backupSkipped: false,
+                                          typedName: "test", tenantName: "Test") == "Type the tenant’s name to turn on Delete.")
+        #expect(WipeWizard.firstUnmetGate(plan: plan, backup: nil, backupSkipped: true,
+                                          typedName: "Test ", tenantName: "Test") == "Type the tenant’s name to turn on Delete.")
+        #expect(WipeWizard.firstUnmetGate(plan: plan, backup: backup, backupSkipped: false,
+                                          typedName: "Test", tenantName: "Test") == nil)
+    }
+
+    @Test func theNameMustMatchExactly() {
+        #expect(WipeWizard.nameMatches("Test", tenantName: "Test"))
+        #expect(!WipeWizard.nameMatches("test", tenantName: "Test"))
+        #expect(!WipeWizard.nameMatches(" Test", tenantName: "Test"))
+        #expect(!WipeWizard.nameMatches("Test", tenantName: nil))
+    }
+}

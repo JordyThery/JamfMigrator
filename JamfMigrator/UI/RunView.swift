@@ -33,11 +33,8 @@ struct RunView: View {
                 RunFileProblems(report: report)
             }
 
-            if !appState.isRunning, let problem = appState.reportSaveError {
-                Label("The run report couldn’t be saved: \(problem)", systemImage: "exclamationmark.triangle.fill")
-                    .symbolRenderingMode(.multicolor)
-                    .font(.callout)
-                    .foregroundStyle(.secondary)
+            if !appState.isRunning {
+                RunReportSaveProblem()
             }
 
             if appState.isRunning {
@@ -63,12 +60,13 @@ struct RunView: View {
                     StopButton()
                 } else {
                     if appState.canResume {
-                        // what's left to do is the next step
-                        Button("Resume Run") { showResumeConfirmation = true }
-                            .buttonStyle(.borderedProminent)
-                            .disabled(!appState.canRun)
+                        // what's left to do is the next step, so it goes last
                         Button("Close") { dismiss() }
                             .keyboardShortcut(.cancelAction)
+                        Button("Resume Run") { showResumeConfirmation = true }
+                            .buttonStyle(.borderedProminent)
+                            .keyboardShortcut(.defaultAction)
+                            .disabled(!appState.canRun)
                     } else {
                         Button("Close") { dismiss() }
                             .keyboardShortcut(.defaultAction)
@@ -107,6 +105,7 @@ struct RunProgress: View {
                 ProgressView(value: Double(latest.completed), total: Double(max(latest.total, 1))) {
                     Text(showsCount ? "\(what) (\(latest.completed)/\(latest.total))" : what)
                         .lineLimit(1)
+                        .help(what)
                 }
             } else {
                 ProgressView("Starting…")
@@ -149,6 +148,7 @@ private struct EventLog: View {
             HStack {
                 Text(event.objectName.isEmpty ? "(unnamed)" : event.objectName)
                     .lineLimit(1)
+                    .help(event.objectName.isEmpty ? "(unnamed)" : event.objectName)
                 Spacer()
                 RunStatusBadge(status: event.status)
             }
@@ -173,6 +173,37 @@ struct RunOutcomeLine: View {
             StatusLabel(outcome.text, systemImage: outcome.isProblem ? "exclamationmark.triangle.fill" : "checkmark.circle.fill",
                         color: outcome.isProblem ? .orange : .green)
         }
+    }
+}
+
+/// That the run report couldn't be saved, with why: the run sheet and both
+/// wizards say it, never only the activity log.
+struct RunReportSaveProblem: View {
+    @Environment(AppState.self) private var appState
+
+    var body: some View {
+        if let problem = appState.reportSaveError {
+            Label("The run report couldn’t be saved: \(problem)", systemImage: "exclamationmark.triangle.fill")
+                .symbolRenderingMode(.multicolor)
+                .font(.callout)
+                .foregroundStyle(.secondary)
+        }
+    }
+}
+
+/// Where a finished run's report is (Show Report in Finder), or that it
+/// couldn't be saved: for Clone Tenant and Wipe Tenant.
+struct RunReportLine: View {
+    @Environment(AppState.self) private var appState
+
+    var body: some View {
+        if let url = appState.reportFileURL {
+            Button("Show Report in Finder") {
+                NSWorkspace.shared.activateFileViewerSelecting([url])
+            }
+            .help("The report of this run is saved in \(appState.runReportsLocation).")
+        }
+        RunReportSaveProblem()
     }
 }
 
@@ -279,6 +310,7 @@ struct ReportSummary: View {
                                 Text(warning).font(.caption).foregroundStyle(.secondary)
                             }
                         }
+                        .accessibilityElement(children: .combine)
                     }
                 }
             }
