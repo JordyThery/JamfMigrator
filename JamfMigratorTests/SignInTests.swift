@@ -139,10 +139,9 @@ struct SignInTests {
         #expect(!everything.contains("test-token"))
     }
 
-    // TO DO when Jamf Migrator moves to JTKit 2.x (next regular release, with
-    // the icon upload's access on this branch): update this test for JTKit
-    // 2.0's sign-in wording. Against JTKit 2.0.1 it fails (also on main).
-
+    // JTKit 2.x: the message says in a sentence what was refused; the
+    // technical message keeps the status and the server's code. Neither may
+    // carry the secret or the token from the answer.
     @Test func aFailedSignInMessageIsRedacted() async throws {
         let body = #"{"error":"invalid_client","client_secret":"s3cr3t-value","note":"try Bearer abc.def.ghi"}"#
         let harness = Harness(tokenReply: MockHTTP.Reply(status: 401, headers: ["Content-Type": "application/json"],
@@ -155,11 +154,12 @@ struct SignInTests {
         } throws: { error in
             guard let error = error as? JamfPlatform.APIError, case .signIn(let status, _, _) = error.kind else { return false }
             let message = error.message()
+            let technical = error.technicalMessage()
             return status == 401
-                && message.hasPrefix("Sign-in failed: HTTP 401")
-                && message.contains("invalid_client")
-                && !message.contains("s3cr3t-value")
-                && !message.contains("abc.def.ghi")
+                && message.hasPrefix("Sign-in failed: the client ID or secret isn’t accepted.")
+                && technical.hasPrefix("Sign-in failed: HTTP 401")
+                && technical.contains("invalid_client")
+                && ![message, technical].contains { $0.contains("s3cr3t-value") || $0.contains("abc.def.ghi") }
         }
     }
 

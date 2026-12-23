@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- When Jamf refuses the sign-in, the message now says plainly that the client ID or secret isn’t accepted.
 - Preview and the run report say that an enrollment customization’s panes and branding image aren’t copied, and the source’s image address is no longer written to the destination.
 - A policy that applies a disk encryption configuration is held back with the reason, instead of pointing at another configuration on the destination.
 - A Jamf Pro user account that signs in through LDAP keeps its LDAP server on the destination (matched by name; held back when the server isn’t there). An account with Custom privileges is copied with a warning to set its privileges on the destination.
