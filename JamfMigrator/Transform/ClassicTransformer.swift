@@ -126,6 +126,18 @@ enum ClassicTransformer {
     }
 
     /// Rewrites a source object's Classic XML for the destination.
+    static let diskEncryptionConfigurationReason = "This policy applies a disk encryption configuration, which isn’t migrated; set it in the policy on the destination."
+
+    /// Whether a policy's disk encryption block names a configuration
+    /// (`disk_encryption_configuration_id` or
+    /// `remediate_disk_encryption_configuration_id` above 0).
+    static func usesDiskEncryptionConfiguration(_ xml: String) -> Bool {
+        let block = ClassicXML.value(of: "disk_encryption", in: xml)
+        return ["disk_encryption_configuration_id", "remediate_disk_encryption_configuration_id"].contains { tag in
+            (Int(ClassicXML.text(of: tag, in: block).trimmingCharacters(in: .whitespaces)) ?? 0) > 0
+        }
+    }
+
     static func transform(type: ObjectType, xml: String, context: TransformContext) -> TransformOutcome {
         var out = xml
         var warnings = [String]()
@@ -256,6 +268,11 @@ enum ClassicTransformer {
             out = ClassicXML.strippingTag("attachments", from: out)
 
         case "policies", "macapplications", "mobiledeviceapplications":
+            // a disk encryption configuration is referenced by the source's id,
+            // and the configurations aren't migrated: never point at another one
+            if type.key == "policies", Self.usesDiskEncryptionConfiguration(xml) {
+                return .blocked(reason: Self.diskEncryptionConfigurationReason)
+            }
             // Jamf Pro 11.34 and 11.35 drop a policy's Self Service notification
             // settings on save, as a profile's (decided by Jordy on 2026-11-02)
             if type.key == "policies", Self.dropsSelfServiceNotifications(context.destinationVersion),
