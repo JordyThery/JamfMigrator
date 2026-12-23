@@ -132,7 +132,8 @@ API roles and clients, and package files below.
    Select a type to see its objects with their checkboxes, and an object to see
    its diff in the inspector. Uncheck anything to leave it out (Edit › Undo
    puts back checks changed since the last Preview). To copy one script:
-   Uncheck All types → check Scripts → Preview → Select › Uncheck All Scripts →
+   Uncheck All types → check Scripts → Preview → the toolbar’s **Select** menu
+   › **Uncheck All Scripts** (or **Migration › Uncheck All in This Type**) →
    check the one script.
 4. Click **Run** (⌘R) and confirm. Run carries out exactly what Preview showed:
    only the checked objects Preview marked to create, update or replace.
