@@ -154,7 +154,9 @@ API roles and clients, and package files below.
 ![The Run confirmation: copy to the destination tenant, with the counts to create, update, leave unchanged and blocked, and a Copy 2 Changes button](docs/screenshot-confirm.png)
 
 Every run, also a stopped one, saves a report to the **Run Reports** folder;
-**Show Report in Finder** in the run window opens it. Turn on **Settings ›
+**Show Report in Finder** opens it from the run window, Clone Tenant’s Run
+step or the end of a wipe; when a report couldn’t be saved, those places say
+why. Turn on **Settings ›
 Export** to save every source payload and every written payload per run;
 passwords, password hashes, Settings › Secrets values and license serial
 numbers are replaced by `<redacted>` in those files, and in Wipe Tenant’s
@@ -219,6 +221,7 @@ zip, quit, and swap the app in Applications.
 
 ### Menus
 
+- **View**: **Show Sidebar** / **Hide Sidebar** (⌃⌘S).
 - **Connection**: Source and Destination (or the tenant in delete mode),
   **Edit Tenants…** and **Demo Mode**.
 - **Migration**: **Enter Delete Mode** / **Leave Delete Mode** (⌘D),

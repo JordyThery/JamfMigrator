@@ -12,6 +12,16 @@
 - A patch management title whose site isn’t on the destination now says so.
 - Blueprints and Compliance Benchmarks scoped to a device group now go to the group of the same kind on the destination when a computer group and a mobile device group share a name. When the destination has two groups of one kind with that name, the Blueprint or Benchmark is held back with the reason.
 - When the destination refuses a Self Service icon, the run report names the privileges that allow the upload; any one of them is enough.
+- Wipe Tenant’s Confirm step shows whether the typed name matches and what is still to do before Delete turns on. Clone Tenant’s Preview step says why Continue is off.
+- Clone Tenant and Wipe Tenant say when the run report couldn’t be saved, and Wipe Tenant now offers Show Report in Finder at the end.
+- Closing Clone Tenant or Wipe Tenant no longer shows the problem it was showing again in the main window.
+- After a stopped run, Resume Run is the last and default button in the run window (Return chooses it; it still asks first).
+- Open Secrets Settings… in Clone Tenant opens Settings on the Secrets tab.
+- Review After the Run lists each object with its type.
+- The View menu has Show Sidebar / Hide Sidebar (⌃⌘S).
+- In the inspector, long reasons and warnings above the differences scroll instead of being cut off, and the main window keeps a minimum height.
+- Object names that are cut short in the object list, the run log and the progress line show in full when you hover over them.
+- VoiceOver: a Keychain problem in Settings › Secrets is announced, headings and Verify’s counts are read in words instead of symbols, the object list reads each name once, and Verify and Review After the Run rows are read as one item.
 
 ## 1.4.1 — 2026-12-18
 
