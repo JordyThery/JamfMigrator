@@ -165,3 +165,32 @@ struct ReviewTransformTests {
         #expect(!quiet.warnings.contains { $0.contains("site") })
     }
 }
+
+/// The distribution point Update check reads the v1 schema's fields.
+struct DistributionPointPasswordFieldTests {
+    private let type = ObjectRegistry.type("distributionpoints")!
+
+    private func updateBlock(_ point: [String: Any], secrets: [String: String]) throws -> String? {
+        var context = TransformContext()
+        context.action = .update(destId: "7")
+        context.secrets = secrets
+        return try write(ProTransformer.transform(type: type, json: point, context: context)).updateBlockReason
+    }
+
+    @Test func anHTTPSUsernameAndPasswordBlocksTheUpdate() throws {
+        let point: [String: Any] = ["id": "4", "name": "Main DP", "fileSharingConnectionType": "SMB",
+                                    "httpsEnabled": true, "httpsSecurityType": "USERNAME_PASSWORD", "httpsUsername": "reader"]
+        let reason = try updateBlock(point, secrets: ["fsrw": "rw-secret", "fsro": "ro-secret"])
+        #expect(reason?.contains("HTTPS or SSH password") == true)
+    }
+
+    @Test func aPointWithoutAFileShareNeedsNoFileSharePasswords() throws {
+        let point: [String: Any] = ["id": "4", "name": "HTTPS DP", "fileSharingConnectionType": "NONE",
+                                    "httpsEnabled": true, "httpsSecurityType": "NONE"]
+        #expect(try updateBlock(point, secrets: [:]) == nil)
+        var share = point
+        share["fileSharingConnectionType"] = "SMB"
+        #expect(try updateBlock(share, secrets: [:]) != nil)
+    }
+}
+

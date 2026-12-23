@@ -113,9 +113,14 @@ enum ProTransformer {
             // an Update is a full PUT: a password it leaves out may be cleared
             // (WATCHLIST, "Passwords left out of an Update"), so it is only
             // written when every password it needs is known
-            let usesHTTPSPassword = out["httpsUsernamePasswordRequired"] as? Bool == true
+            // (v1 schema: `httpsSecurityType` USERNAME_PASSWORD; the file-share
+            // passwords are needed only for an AFP or SMB share)
+            let usesHTTPSPassword = "\(out["httpsSecurityType"] ?? "")".uppercased() == "USERNAME_PASSWORD"
+                || out["httpsUsernamePasswordRequired"] as? Bool == true
             let usesSSHPassword = !((out["sshUsername"] as? String) ?? "").isEmpty
-            if isUpdate && (context.secrets["fsrw"] == nil || context.secrets["fsro"] == nil || usesHTTPSPassword || usesSSHPassword) {
+            let usesFileShare = "\(out["fileSharingConnectionType"] ?? "")".uppercased() != "NONE"
+            let missesFileSharePasswords = usesFileShare && (context.secrets["fsrw"] == nil || context.secrets["fsro"] == nil)
+            if isUpdate && (missesFileSharePasswords || usesHTTPSPassword || usesSSHPassword) {
                 updateBlockReason = usesHTTPSPassword || usesSSHPassword
                     ? "This distribution point uses an HTTPS or SSH password, which Jamf Pro doesn’t return; updating it could clear that password, so change it in Jamf Pro."
                     : "Set the file-share passwords in Settings › Secrets; updating without them could clear the passwords on the destination."
