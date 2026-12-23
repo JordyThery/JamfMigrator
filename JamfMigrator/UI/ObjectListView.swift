@@ -244,6 +244,9 @@ private struct ObjectRow: View {
                 .help("Uncheck to leave this object out of the run.")
             Text(entry.name.isEmpty ? "(unnamed)" : entry.name)
                 .lineLimit(1)
+                .help(entry.name.isEmpty ? "(unnamed)" : entry.name)
+                // the checkbox's label already says the name
+                .accessibilityHidden(true)
             if let needing = appState.waitingOn(entry).first {
                 StatusLabel("Needed by “\(needing.name)”", systemImage: "link", color: .orange)
                     .font(.caption)

@@ -120,10 +120,15 @@ private struct ServiceSecretField: View {
                         readError = nil
                     } catch {
                         readError = error.localizedDescription
+                        AppState.announce(error.localizedDescription, urgent: true)
                     }
                 }
                 .onChange(of: value) {
                     guard let saved = appState.saveServiceSecretIfChanged(value, for: key, stored: &stored) else { return }
+                    // announced once, when saving starts failing, not on every keystroke
+                    if !saved, !saveFailed {
+                        AppState.announce(Self.saveFailedText, urgent: true)
+                    }
                     saveFailed = !saved
                     if saved { readError = nil }
                 }
@@ -131,11 +136,13 @@ private struct ServiceSecretField: View {
                 StatusLabel(readError, systemImage: "exclamationmark.triangle.fill", color: .red)
                     .font(.caption)
             } else if saveFailed {
-                StatusLabel("The Keychain refused to save this password.", systemImage: "exclamationmark.triangle.fill", color: .red)
+                StatusLabel(Self.saveFailedText, systemImage: "exclamationmark.triangle.fill", color: .red)
                     .font(.caption)
             }
         }
     }
+
+    private static let saveFailedText = "The Keychain refused to save this password."
 }
 
 // MARK: - Export

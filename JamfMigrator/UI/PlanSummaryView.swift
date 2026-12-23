@@ -111,6 +111,10 @@ struct PlanSummaryView: View {
                  : "Delete from \(appState.destTenant?.name ?? "the tenant")")
                 .font(.title3.weight(.semibold))
                 .accessibilityAddTraits(.isHeader)
+                // without the arrow, read aloud otherwise
+                .accessibilityLabel(plan.mode == .copy
+                    ? "\(appState.sourceTenant?.name ?? "Source") to \(appState.destTenant?.name ?? "Destination")"
+                    : "Delete from \(appState.destTenant?.name ?? "the tenant")")
             Text(plan.outcomeLine(checkedChanges: appState.effectiveChangeCount))
                 .font(.callout)
                 .foregroundStyle(.secondary)
