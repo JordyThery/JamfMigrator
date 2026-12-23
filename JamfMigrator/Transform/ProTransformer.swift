@@ -287,13 +287,15 @@ enum ProTransformer {
         case "enrollmentcustomizations":
             remapSite(&out, context: context, warnings: &warnings)
             // the branding image's address is the source tenant's: never written
-            // (and not compared), and the image is uploaded again by hand
+            // and not compared. The field is required, and an Update is a full
+            // PUT: a Create sends it empty, an Update sends the destination's
+            // own, so an image uploaded there by hand stays
             for key in ["enrollmentCustomizationBrandingSettings", "brandingSettings"] {
                 guard var branding = out[key] as? [String: Any] else { continue }
-                if let icon = branding["iconUrl"] as? String, !icon.isEmpty {
+                if let icon = branding["iconUrl"] as? String, !icon.isEmpty, context.destBrandingIconUrl?.isEmpty != false {
                     warnings.append("The branding image isn’t copied; upload it again on the destination.")
                 }
-                branding["iconUrl"] = nil
+                branding["iconUrl"] = isUpdate ? (context.destBrandingIconUrl ?? "") : ""
                 out[key] = branding
             }
             // the panes live behind another endpoint the app doesn't copy
@@ -334,6 +336,14 @@ enum ProTransformer {
         if kind.contains("POLICY") { return "policies" }
         if kind.contains("CONFIG") || kind.contains("PROFILE") { return "osxconfigurationprofiles" }
         if kind.contains("MAC_APP") { return "macapplications" }
+        return nil
+    }
+
+    /// An enrollment customization's branding image address.
+    static func brandingIconUrl(in json: [String: Any]) -> String? {
+        for key in ["enrollmentCustomizationBrandingSettings", "brandingSettings"] {
+            if let icon = (json[key] as? [String: Any])?["iconUrl"] as? String { return icon }
+        }
         return nil
     }
 

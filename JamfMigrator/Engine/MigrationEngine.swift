@@ -319,6 +319,10 @@ actor MigrationEngine {
                 if type.key == "sso", case .json(let destJson)? = destPayload {
                     context.destEnabledFlags = ProTransformer.enabledFlags(in: destJson)
                 }
+                // an enrollment customization Update keeps the destination's image
+                if type.key == "enrollmentcustomizations", case .json(let destJson)? = destPayload {
+                    context.destBrandingIconUrl = ProTransformer.brandingIconUrl(in: destJson)
+                }
             }
 
             // what an export must never hold: Settings › Secrets values and

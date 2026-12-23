@@ -41,6 +41,9 @@ struct TransformContext: Sendable {
     /// Single sign-on: the switches already on at the destination; the
     /// source's other switches are written off.
     var destEnabledFlags: Set<String> = []
+    /// For enrollment customization updates: the destination's own branding
+    /// image address, sent back so an Update keeps its image.
+    var destBrandingIconUrl: String? = nil
     /// Set by the planner when transforming both sides of a diff: fields that
     /// are regenerated on every write (Blueprint payload identifiers) use a
     /// stable placeholder instead, so identical objects compare as unchanged.

@@ -88,7 +88,7 @@ struct ReviewTransformTests {
         let object = try write(ProTransformer.transform(type: ObjectRegistry.type("enrollmentcustomizations")!, json: source,
                                                         context: TransformContext()))
         let branding = try json(object)["enrollmentCustomizationBrandingSettings"] as? [String: Any]
-        #expect(branding?["iconUrl"] == nil)
+        #expect(branding?["iconUrl"] as? String == "")
         #expect(branding?["textColor"] as? String == "000000")
         #expect(object.warnings.contains("The branding image isn’t copied; upload it again on the destination."))
         #expect(object.warnings.contains("Panes (single sign-on, LDAP and text) aren’t copied; add them on the destination."))
@@ -194,3 +194,39 @@ struct DistributionPointPasswordFieldTests {
     }
 }
 
+/// An enrollment customization Update keeps the destination's own image.
+struct EnrollmentCustomizationImageTests {
+    private let type = ObjectRegistry.type("enrollmentcustomizations")!
+    private func customization(_ icon: String, color: String = "000000") -> [String: Any] {
+        ["id": "6", "displayName": "Welcome", "description": "", "siteId": "-1",
+         "enrollmentCustomizationBrandingSettings": ["textColor": color, "iconUrl": icon]]
+    }
+
+    @Test func anUpdateSendsTheDestinationsImageAddress() throws {
+        let destIcon = "https://dest.example/api/v2/enrollment-customizations/images/8"
+        var context = TransformContext()
+        context.action = .update(destId: "11")
+        context.destBrandingIconUrl = destIcon
+        let object = try write(ProTransformer.transform(type: type, json: customization("https://source.example/api/v2/enrollment-customizations/images/3"),
+                                                        context: context))
+        let branding = try json(object)["enrollmentCustomizationBrandingSettings"] as? [String: Any]
+        #expect(branding?["iconUrl"] as? String == destIcon)
+        #expect(!object.warnings.contains { $0.hasPrefix("The branding image") })
+    }
+
+    @Test func onlyTheImageAddressDifferingIsUnchanged() {
+        let inputs = MigrationPlanner.ComparisonInputs(destIdsByName: [:], destNamesById: [:], sourceNamesById: [:],
+                                                       plannedCreates: [:], secrets: [:], included: [type.key],
+                                                       mappings: TenantMappings())
+        let unchanged = MigrationPlanner.compare(type, ref: ObjectRef(id: "6", name: "Welcome"),
+                                                 sourcePayload: .json(customization("https://source.example/images/3")),
+                                                 destId: "11", destPayload: .json(customization("https://dest.example/images/8")),
+                                                 inputs: inputs)
+        #expect(unchanged.change == .unchanged(destId: "11"))
+        let updated = MigrationPlanner.compare(type, ref: ObjectRef(id: "6", name: "Welcome"),
+                                               sourcePayload: .json(customization("https://source.example/images/3", color: "FFFFFF")),
+                                               destId: "11", destPayload: .json(customization("https://dest.example/images/8")),
+                                               inputs: inputs)
+        #expect(updated.change == .update(destId: "11"))
+    }
+}

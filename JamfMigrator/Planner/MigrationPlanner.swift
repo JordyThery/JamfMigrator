@@ -228,6 +228,9 @@ actor MigrationPlanner {
             if type.key == "sso", case .json(let destJson)? = destPayload {
                 context.destEnabledFlags = ProTransformer.enabledFlags(in: destJson)
             }
+            if type.key == "enrollmentcustomizations", case .json(let destJson)? = destPayload {
+                context.destBrandingIconUrl = ProTransformer.brandingIconUrl(in: destJson)
+            }
         }
 
         let outcome = transform(type, payload: payload, context: context)
@@ -276,6 +279,7 @@ actor MigrationPlanner {
             destContext.destVersionLocks = context.destVersionLocks
             destContext.destPreStageIds = context.destPreStageIds
             destContext.destEnabledFlags = context.destEnabledFlags
+            destContext.destBrandingIconUrl = context.destBrandingIconUrl
             guard case .write(let normalizedDest) = transform(type, payload: destPayload, context: destContext) else {
                 if let reason = copyKeepReason(type, name: ref.name, destPayload: destPayload,
                                                signedInUsername: inputs.signedInUsername) {
