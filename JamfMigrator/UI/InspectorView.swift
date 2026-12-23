@@ -11,6 +11,8 @@ import SwiftUI
 struct InspectorView: View {
 
     @Environment(AppState.self) private var appState
+    /// The details' own height above the diff table.
+    @State private var detailsHeight: CGFloat = 0
 
     var body: some View {
         if let entry = selectedEntry {
@@ -22,12 +24,20 @@ struct InspectorView: View {
                     }
                 } else {
                     // the outcome above, the differences in a table below,
-                    // sortable by field, source or destination value
-                    details(entry)
-                        .frame(maxWidth: .infinity, alignment: .leading)
+                    // sortable by field, source or destination value; long
+                    // reasons and warnings scroll, so the table keeps its room
+                    ScrollView {
+                        details(entry)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { detailsHeight = $0 }
+                    }
+                    .scrollBounceBehavior(.basedOnSize)
+                    // as tall as the details, up to a cap
+                    .frame(height: min(detailsHeight, 220))
                     Text("Differences (source → destination)")
                         .font(.headline)
                         .accessibilityAddTraits(.isHeader)
+                        .accessibilityLabel("Differences, source to destination")
                     DiffTable(entries: entry.diff)
                         // a new object starts in the plan's own order
                         .id(entry.id)

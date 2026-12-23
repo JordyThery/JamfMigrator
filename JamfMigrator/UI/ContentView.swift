@@ -42,7 +42,7 @@ struct ContentView: View {
                 .tourAnchor(TourAnchorID.inspector)
         }
         // the three columns' minimums (240 + 320 + 360) and their dividers fit
-        .frame(minWidth: Self.minimumWidth)
+        .frame(minWidth: Self.minimumWidth, minHeight: 480)
         .guidedTour(appState.tour)
         .safeAreaInset(edge: .top, spacing: 0) {
             if appState.mode == .delete {

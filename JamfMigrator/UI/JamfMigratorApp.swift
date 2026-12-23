@@ -41,6 +41,9 @@ struct JamfMigratorApp: App {
         .commands {
             AppInfoCommands(appName: "Jamf Migrator") { updates.checkManually() }
 
+            // View › Show/Hide Sidebar (⌃⌘S): the tenants and types live there
+            SidebarCommands()
+
             // JTKit's Connection menu, with the same choices as the sidebar:
             // Source and Destination, or only the tenant in delete mode, and
             // Demo Mode below them.
