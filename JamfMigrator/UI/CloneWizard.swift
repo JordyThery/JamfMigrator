@@ -413,7 +413,8 @@ private struct PrepareStep: View {
                 Text("Passwords the API won’t return are written from Settings › Secrets, or as the “\(placeholderSecret)” placeholder.")
                     .font(.callout)
                     .foregroundStyle(.secondary)
-                SettingsLink {
+                // straight to the Secrets tab, not the last one shown
+                SettingsTabLink(SecretsSettings.tabName) {
                     Text("Open Secrets Settings…")
                 }
             }

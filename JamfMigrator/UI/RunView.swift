@@ -305,7 +305,8 @@ struct ReportSummary: View {
                 Section("Review After the Run") {
                     ForEach(warned) { entry in
                         VStack(alignment: .leading) {
-                            Text(entry.objectName)
+                            // "Scripts › Install Rosetta", as in Not Written
+                            Text(NotDoneRow.title(entry))
                             ForEach(entry.warnings, id: \.self) { warning in
                                 Text(warning).font(.caption).foregroundStyle(.secondary)
                             }

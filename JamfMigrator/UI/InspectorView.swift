@@ -32,8 +32,9 @@ struct InspectorView: View {
                             .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { detailsHeight = $0 }
                     }
                     .scrollBounceBehavior(.basedOnSize)
-                    // as tall as the details, up to a cap
-                    .frame(height: min(detailsHeight, 220))
+                    // as tall as the details, up to a cap; in a short window
+                    // it gives way first, so the table keeps its minimum
+                    .frame(maxHeight: min(detailsHeight, 220))
                     Text("Differences (source → destination)")
                         .font(.headline)
                         .accessibilityAddTraits(.isHeader)

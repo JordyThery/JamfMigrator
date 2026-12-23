@@ -93,8 +93,11 @@ struct SecretsSettings: View {
         .padding()
         .frame(width: SettingsLayout.width, height: tabHeight)
         .tabItem { Label("Secrets", systemImage: "key") }
-        .settingsTabName("Secrets")
+        .settingsTabName(Self.tabName)
     }
+
+    /// The tab's name, for links that open it (Clone Tenant's Prepare step).
+    static let tabName = "Secrets"
 }
 
 private struct ServiceSecretField: View {

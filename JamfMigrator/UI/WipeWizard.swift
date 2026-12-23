@@ -189,7 +189,8 @@ struct WipeWizard: View {
                 .disabled(!allGatesPass)
                 .help(allGatesPass ? "Deletes the checked objects from \(tenantName). This can’t be undone."
                       : appState.plan?.blockedReason ?? "Finish the preview and the backup, and type the tenant’s name exactly.")
-                // why Delete is off; the plan's own block shows in section 1
+                // why Delete is off; the plan's own block shows in section 1,
+                // the name's in the line above
                 if !allGatesPass, appState.plan?.blockedReason == nil, let gate = firstUnmetGate {
                     Label(gate, systemImage: "info.circle")
                         .font(.callout)
@@ -213,9 +214,7 @@ struct WipeWizard: View {
     }
 
     private var firstUnmetGate: String? {
-        Self.firstUnmetGate(plan: appState.plan, backup: appState.backupResult,
-                            backupSkipped: backupSkipped, typedName: typedName,
-                            tenantName: appState.destTenant?.name)
+        Self.firstUnmetGate(plan: appState.plan, backup: appState.backupResult, backupSkipped: backupSkipped)
     }
 
     /// The typed name matches the tenant's exactly, case and spaces
@@ -224,15 +223,13 @@ struct WipeWizard: View {
         tenantName.map { typedName == $0 } ?? false
     }
 
-    /// The preview, the backup or the name, whichever comes first and isn't
-    /// done yet; nil when those three are done.
-    static func firstUnmetGate(plan: MigrationPlan?, backup: BackupResult?, backupSkipped: Bool,
-                               typedName: String, tenantName: String?) -> String? {
+    /// The preview or the backup, whichever comes first and isn't done yet;
+    /// nil when both are done. The name has its own line under the field.
+    static func firstUnmetGate(plan: MigrationPlan?, backup: BackupResult?, backupSkipped: Bool) -> String? {
         guard let plan, plan.mode == .delete else { return "Finish the preview first." }
         if !backupSkipped, backup?.covers(plan) != true {
             return "Make a backup of this preview first, or skip it."
         }
-        if !nameMatches(typedName, tenantName: tenantName) { return "Type the tenant’s name to turn on Delete." }
         return nil
     }
 

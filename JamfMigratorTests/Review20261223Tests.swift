@@ -239,32 +239,26 @@ struct WipeGateLineTests {
     }
 
     @Test func withoutAPreviewThePreviewComesFirst() {
-        #expect(WipeWizard.firstUnmetGate(plan: nil, backup: nil, backupSkipped: false,
-                                          typedName: "Test", tenantName: "Test") == "Finish the preview first.")
+        #expect(WipeWizard.firstUnmetGate(plan: nil, backup: nil, backupSkipped: false) == "Finish the preview first.")
         let copy = MigrationPlan(mode: .copy, entries: [], typeKeys: [])
-        #expect(WipeWizard.firstUnmetGate(plan: copy, backup: nil, backupSkipped: true,
-                                          typedName: "Test", tenantName: "Test") == "Finish the preview first.")
+        #expect(WipeWizard.firstUnmetGate(plan: copy, backup: nil, backupSkipped: true) == "Finish the preview first.")
     }
 
-    @Test func theBackupComesBeforeTheName() {
+    @Test func theBackupMustBeForThisPreview() {
         let plan = deletePlan()
-        #expect(WipeWizard.firstUnmetGate(plan: plan, backup: nil, backupSkipped: false,
-                                          typedName: "", tenantName: "Test") == "Make a backup of this preview first, or skip it.")
-        // a backup of another Preview doesn't count
+        #expect(WipeWizard.firstUnmetGate(plan: plan, backup: nil, backupSkipped: false)
+                == "Make a backup of this preview first, or skip it.")
         let other = BackupResult(root: URL(fileURLWithPath: "/tmp"), typeKeys: ["categories"], planId: UUID())
-        #expect(WipeWizard.firstUnmetGate(plan: plan, backup: other, backupSkipped: false,
-                                          typedName: "Test", tenantName: "Test") == "Make a backup of this preview first, or skip it.")
+        #expect(WipeWizard.firstUnmetGate(plan: plan, backup: other, backupSkipped: false)
+                == "Make a backup of this preview first, or skip it.")
     }
 
-    @Test func afterTheBackupOrItsSkipTheNameIsLeft() {
+    @Test func aBackupOrItsSkipLeavesNoGateLine() {
+        // the name has its own line under the field, so it isn't said twice
         let plan = deletePlan()
         let backup = BackupResult(root: URL(fileURLWithPath: "/tmp"), typeKeys: ["categories"], planId: plan.id)
-        #expect(WipeWizard.firstUnmetGate(plan: plan, backup: backup, backupSkipped: false,
-                                          typedName: "test", tenantName: "Test") == "Type the tenant’s name to turn on Delete.")
-        #expect(WipeWizard.firstUnmetGate(plan: plan, backup: nil, backupSkipped: true,
-                                          typedName: "Test ", tenantName: "Test") == "Type the tenant’s name to turn on Delete.")
-        #expect(WipeWizard.firstUnmetGate(plan: plan, backup: backup, backupSkipped: false,
-                                          typedName: "Test", tenantName: "Test") == nil)
+        #expect(WipeWizard.firstUnmetGate(plan: plan, backup: backup, backupSkipped: false) == nil)
+        #expect(WipeWizard.firstUnmetGate(plan: plan, backup: nil, backupSkipped: true) == nil)
     }
 
     @Test func theNameMustMatchExactly() {
@@ -274,3 +268,4 @@ struct WipeGateLineTests {
         #expect(!WipeWizard.nameMatches("Test", tenantName: nil))
     }
 }
+
