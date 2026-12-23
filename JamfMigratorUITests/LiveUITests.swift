@@ -192,7 +192,7 @@ final class LiveUITests: JTKitUITestCase {
         chooseTenants(source: sourceName, destination: destinationName)
         selectOnly(["Categories"])
         tap(app.toolbars.buttons["Preview"].firstMatch, timeout: 10)
-        let summary = anyContaining("\(sourceName) → \(destinationName)")
+        let summary = anyContaining("\(sourceName) to \(destinationName)")
         let planned = summary.waitForExistence(timeout: 300)
         waitForNetwork()
         recordLive(step: step("Preview reads production into jamf-test-b; no Run"), passed: planned)
@@ -216,12 +216,12 @@ final class LiveUITests: JTKitUITestCase {
         let search = app.searchFields.firstMatch
         tap(search, timeout: 10)
         search.typeText(prefix)
-        let cell = app.outlines.cells.containing(NSPredicate(format: "label == %@ OR value == %@", policyName, policyName)).firstMatch
+        let cell = app.outlines.cells.containing(NSPredicate(format: "label == %@ OR value == %@ OR label == %@", policyName, policyName, "Include \(policyName)")).firstMatch
         let row = cell.waitForExistence(timeout: 10) ? cell
             : app.staticTexts.matching(NSPredicate(format: "label == %@ OR value == %@", policyName, policyName)).firstMatch
         tap(row, timeout: 10)
         let outcome = ["Create", "Update", "Unchanged", "Blocked"].first { app.staticTexts[$0].exists } ?? "?"
-        guard anyContaining("Differences (source → destination)").waitForExistence(timeout: 10) else {
+        guard anyContaining("Differences, source to destination").waitForExistence(timeout: 10) else {
             return ("Preview shows the policy as \(outcome), with no field-level differences", [])
         }
         let secretWords = ["password", "passwd", "secret", "token", "key", "credential"]

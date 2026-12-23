@@ -46,9 +46,9 @@ final class WebsiteScreenshotUITests: JTKitUITestCase {
         keep(main.screenshot(), named: "jamf-migrator-preview")
 
         // The Update row's field-level differences.
-        let update = app.outlines.cells.containing(NSPredicate(format: "label == 'Contoso Security' OR value == 'Contoso Security'")).firstMatch
+        let update = app.outlines.cells.containing(NSPredicate(format: "label == 'Contoso Security' OR value == 'Contoso Security' OR label == 'Include Contoso Security'")).firstMatch
         tap(update.exists ? update : app.staticTexts["Contoso Security"].firstMatch, timeout: 10)
-        XCTAssertTrue(anyContaining("Differences (source → destination)").waitForExistence(timeout: 10), "No differences for the Update row")
+        XCTAssertTrue(anyContaining("Differences, source to destination").waitForExistence(timeout: 10), "No differences for the Update row")
         sleep(2)
         keep(main.screenshot(), named: "jamf-migrator-diff")
 

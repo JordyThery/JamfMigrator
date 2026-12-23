@@ -263,10 +263,10 @@ final class DemoSmokeUITests: JTKitUITestCase {
         openCategories()
         XCTAssertTrue(anyContaining("to update").waitForExistence(timeout: 10), "The object list shows no counts")
         XCTAssertTrue(anyContaining("checked").exists, "The counts don't say how many are checked")
-        let update = app.outlines.cells.containing(NSPredicate(format: "label == 'Contoso Security' OR value == 'Contoso Security'")).firstMatch
+        let update = app.outlines.cells.containing(NSPredicate(format: "label == 'Contoso Security' OR value == 'Contoso Security' OR label == 'Include Contoso Security'")).firstMatch
         let row = update.exists ? update : app.staticTexts["Contoso Security"].firstMatch
         tap(row, timeout: 10)
-        XCTAssertTrue(anyContaining("Differences (source → destination)").waitForExistence(timeout: 10), "No differences for an Update row")
+        XCTAssertTrue(anyContaining("Differences, source to destination").waitForExistence(timeout: 10), "No differences for an Update row")
         // the cells can be read by their identifiers (the live UI test records them)
         let fields = app.descendants(matching: .any).matching(identifier: "diff-field").allElementsBoundByIndex
         let destinations = app.descendants(matching: .any).matching(identifier: "diff-destination").allElementsBoundByIndex
