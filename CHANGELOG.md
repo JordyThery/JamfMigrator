@@ -2,15 +2,14 @@
 
 ## 1.5.0 — 2026-12-24
 
-- A policy that applies a disk encryption configuration is held back with the reason, instead of pointing at another configuration on the destination.
-- A Jamf Pro user account that signs in through LDAP keeps its LDAP server on the destination (matched by name; held back when the server isn’t there). An account with Custom privileges is copied with a warning to set its privileges on the destination.
-- A distribution point keeps its backup distribution point, and an update that could clear its passwords is held back with the reason.
-- Blueprints and Compliance Benchmarks scoped to a device group go to the group of the same kind when a computer group and a mobile device group share a name. When the destination has two groups of one kind with that name, they are held back with the reason.
-- Enrollment customizations: Preview and the run report say that panes and the branding image aren’t copied, the source’s image address is no longer written to the destination, and an update keeps the destination’s image.
-- Smaller fixes: the SMTP server settings are sent in the format Jamf Pro’s API documents; mobile device PreStages with a list of device names no longer show as changed after every run; a patch management title whose site isn’t on the destination says so; a refused Self Service icon names the privileges that allow the upload; a refused sign-in says plainly that the credentials aren’t accepted.
-- Clone Tenant and Wipe Tenant: Wipe’s Confirm step shows whether the typed name matches and what is still to do, Clone’s Preview step says why Continue is off, both say when the run report couldn’t be saved, Wipe offers Show Report in Finder, closing no longer shows their problem again in the main window, and Open Secrets Settings… opens the Secrets tab.
-- Interface: after a stopped run, Resume Run is the default button (it still asks first); Review After the Run lists each object with its type; View › Show Sidebar / Hide Sidebar (⌃⌘S); a darker delete mode banner that is easier to read; long reasons in the inspector scroll; the main window is tall enough for Clone Tenant and Wipe Tenant; names cut short show in full on hover.
-- VoiceOver: a Keychain problem in Settings › Secrets is announced, headings and Verify’s counts are read in words, the object list reads each name once, and Verify and Review After the Run rows read as one item.
+- Blueprints and Compliance Benchmarks go to the right device group when a computer group and a mobile device group share a name.
+- A policy that applies a disk encryption configuration is blocked with the reason, instead of pointing at another configuration on the destination.
+- User accounts that sign in through LDAP keep their LDAP server. Accounts with Custom privileges are copied with a warning to set the privileges on the destination.
+- Distribution points keep their backup distribution point, and an update that could clear a password is blocked.
+- Preview and the run report say what isn’t copied for enrollment customizations: the panes and the branding image. An update keeps the destination’s image.
+- Mobile device PreStages with a list of device names no longer show as changed after every run.
+- Clone Tenant and Wipe Tenant say what is still to do before you can continue, and when the run report couldn’t be saved.
+- The sidebar can be shown and hidden from the View menu (⌃⌘S), the delete mode banner is easier to read, and VoiceOver support is better.
 
 ## 1.4.1 — 2026-12-18
 
