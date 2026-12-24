@@ -500,3 +500,70 @@ struct LicenceSerialTests {
         #expect(ObjectRegistry.type("policies")?.secretValues(in: Self.licensedSoftware).isEmpty == true)
     }
 }
+
+// MARK: - Listing categories
+
+// Listing categories over the Platform API needs categories:read and
+// self-service:read (403 with only the first, Jamf Pro 11.34.1); a direct
+// connection needs only Read Categories. Made-up tenants; no network.
+
+@MainActor
+struct CategoriesPermissionTests {
+
+    private static let forbidden = MockHTTP.Reply(status: 403, data: MockHTTP.json(["httpStatus": 403, "errors": [["code": "BAD_PERMISSIONS"]]]))
+    private static let version = MockHTTP.Reply(status: 200, data: MockHTTP.json(["version": "11.34.1"]))
+
+    private static func refusing(_ refused: Set<String>) -> @Sendable (String, String, String) -> MockHTTP.Reply? {
+        { tenant, method, path in
+            if path.hasSuffix("/v1/jamf-pro-version") { return version }
+            return refused.contains("\(tenant) \(path)") ? forbidden : nil
+        }
+    }
+
+    @Test func categoriesNeedBothPermissionsOtherTypesOne() throws {
+        #expect(try #require(ObjectRegistry.type("categories")).access.readPermissions == ["categories:read", "self-service:read"])
+        #expect(try #require(ObjectRegistry.type("scripts")).access.readPermissions == ["scripts:read"])
+        #expect(try #require(ObjectRegistry.type("lapssettings")).access.readPermissions == ["local-admin-passwords:update"])
+    }
+
+    @Test func theGatewayCheckNamesBothForCategories() async throws {
+        let tenants = try Tenants(direct: false, handler: Self.refusing(["src /pro/v1/categories"]))
+        defer { tenants.cleanUp() }
+        let report = await Preflight.run(source: tenants.sourceClient, dest: tenants.destinationClient, typeKeys: ["categories"])
+        #expect(report.missingPermissionTypes == ["categories"])
+        #expect(report.sourceGrant == "Add the “categories:read” and “self-service:read” permissions to the API integration in Jamf Account.")
+    }
+
+    @Test func aTypeThatRefersToCategoriesIsCheckedForThemToo() async throws {
+        let tenants = try Tenants(direct: false, handler: Self.refusing(["src /pro/v1/categories"]))
+        defer { tenants.cleanUp() }
+        let report = await Preflight.run(source: tenants.sourceClient, dest: tenants.destinationClient, typeKeys: ["scripts", "policies"])
+        #expect(report.sourcePermissions["scripts"] == .allowed)
+        #expect(report.missingPermissionTypes == ["categories"])
+        #expect(report.sourceGrant == "Add the “categories:read” and “self-service:read” permissions to the API integration in Jamf Account.")
+        // not for a type that doesn't refer to them
+        #expect(Preflight.referredLists(of: [try #require(ObjectRegistry.type("buildings"))]).isEmpty)
+        #expect(Preflight.referredLists(of: ObjectRegistry.types.filter { ["categories", "scripts"].contains($0.key) }).isEmpty,
+                "categories selected: checked once, as themselves")
+    }
+
+    @Test func aDirectConnectionNamesOnlyReadCategories() async throws {
+        let tenants = try Tenants(handler: Self.refusing(["dst /api/v1/categories"]))
+        defer { tenants.cleanUp() }
+        let report = await Preflight.run(source: tenants.sourceClient, dest: tenants.destinationClient, typeKeys: ["scripts"])
+        #expect(report.destinationGrant == "Add the “Read Categories” privilege to the API role in Jamf Pro under Settings › API Roles and Clients.")
+    }
+
+    @Test func aRefusedCategoryListNamesBothPermissions() async throws {
+        let tenants = try Tenants(direct: false, handler: Self.refusing(["src /pro/v1/categories"]))
+        defer { tenants.cleanUp() }
+        let categories = try #require(ObjectRegistry.type("categories"))
+        await #expect {
+            _ = try await ObjectLister.list(categories, on: tenants.sourceClient)
+        } throws: { error in
+            let error = error as? JamfPlatform.APIError
+            return error?.permissions == ["categories:read", "self-service:read"]
+                && error?.message().contains("“categories:read” and “self-service:read” permissions") == true
+        }
+    }
+}

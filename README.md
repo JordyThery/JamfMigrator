@@ -297,7 +297,7 @@ and so on), to match them by name.
 | Permission | Needed for | Endpoint |
 |---|---|---|
 | Sites — Read, Create, Update, Delete (`sites:read`, `sites:create`, `sites:update`, `sites:delete`) | Optional. Copying sites; most types also read them | `GET proclassic/sites`, `POST …/sites/id/0` |
-| Categories — Read, Create, Update, Delete (`categories:read`, `categories:create`, `categories:update`, `categories:delete`) | Optional. Copying categories; scripts, packages, profiles, apps, printers, policies and patch titles also read them | `GET pro/v1/categories`, `POST pro/v1/categories` |
+| Categories — Read, Create, Update, Delete (`categories:read`, `categories:create`, `categories:update`, `categories:delete`) | Optional. Copying categories; scripts, packages, profiles, apps, printers, policies and patch titles also read them. Listing them needs both `categories:read` and Self Service configuration — Read (`self-service:read`) | `GET pro/v1/categories`, `POST pro/v1/categories` |
 | Buildings — Read, Create, Update, Delete (`buildings:read`, `buildings:create`, `buildings:update`, `buildings:delete`) | Optional. Copying buildings; PreStages also read them | `GET pro/v1/buildings`, `POST pro/v1/buildings` |
 | Departments — Read, Create, Update, Delete (`departments:read`, `departments:create`, `departments:update`, `departments:delete`) | Optional. Copying departments; PreStages also read them | `GET pro/v1/departments`, `POST pro/v1/departments` |
 | Network segments — Read, Create, Update, Delete (`network-segments:read`, `network-segments:create`, `network-segments:update`, `network-segments:delete`) | Optional. Copying network segments; policies also read them | `GET proclassic/networksegments`, `POST …/networksegments/id/0` |
@@ -337,7 +337,7 @@ and so on), to match them by name.
 | Device check-in configuration — Read, Update (`computer-check-in:read`, `computer-check-in:update`) | Optional. Copying check-in settings | `GET pro/v3/check-in`, `PUT pro/v3/check-in` |
 | Device inventory collection settings — Read, Update (`computer-inventory-collection-settings:read`, `computer-inventory-collection-settings:update`) | Optional. Copying inventory collection settings | `GET pro/v2/computer-inventory-collection-settings`, `PATCH …` |
 | SMTP — Read, Update (`smtp-server:read`, `smtp-server:update`) | Optional. Copying the SMTP server | `GET pro/v2/smtp-server`, `PUT pro/v2/smtp-server` |
-| Self Service configuration — Read, Update (`self-service:read`, `self-service:update`) | Optional. Copying Self Service settings; Jamf’s permissions map says listing categories also needs Read | `GET pro/v1/self-service/settings`, `PUT …` |
+| Self Service configuration — Read, Update (`self-service:read`, `self-service:update`) | Optional. Copying Self Service settings; listing categories also needs Read | `GET pro/v1/self-service/settings`, `PUT …` |
 | Re-enrollment settings — Read, Update (`re-enrollment:read`, `re-enrollment:update`) | Optional. Copying re-enrollment settings | `GET pro/v1/reenrollment`, `PUT pro/v1/reenrollment` |
 | Local Admin Passwords (LAPS) — Update (`local-admin-passwords:update`) | Optional. Copying LAPS settings; Jamf asks for Update also to read them | `GET pro/v2/local-admin-password/settings`, `PUT …` |
 | Onboarding configuration — Read, Update (`onboarding:read`, `onboarding:update`) | Optional. Copying Onboarding | `GET pro/v1/onboarding`, `PUT pro/v1/onboarding` |

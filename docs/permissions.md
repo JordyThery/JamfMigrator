@@ -134,10 +134,11 @@ mode leaves them as they are.
   full-access administrator: the **Read** on accounts covers it.
 - **Distribution points**: Jamf’s spec lists Read alongside Update for
   updating them. The destination has Read anyway.
-- **Categories**: on a direct connection the category list also accepts
-  Read Self Service; grant Read Categories. Behind the gateway, Jamf’s
-  permissions map says listing categories needs `self-service` **Read** as
-  well as `categories` **Read**.
+- **Categories**: behind the gateway, listing categories needs
+  `self-service` **Read** as well as `categories` **Read** (without it the
+  list is refused). So does every type that refers to categories, such as
+  scripts and policies: the check before Preview reads the category list for
+  them. On a direct connection Read Categories is enough.
 - **Enrollment customizations**: deleting one also needs **Read Enrollment
   Customizations** on a direct connection. Delete mode has Read anyway.
 - **Patch management titles**: a new title is created by subscribing the

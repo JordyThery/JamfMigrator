@@ -158,16 +158,19 @@ enum Preflight {
         let unavailable = directPair ? selected.filter(\.requiresGateway).map(\.key) : []
         let types = selected.filter { !unavailable.contains($0.key) }
         // the same GETs as always: each type's list, without paging
-        // parameters, with the permission and privilege it needs
-        let checks = types.map(permissionCheck)
+        // parameters, with the permission and privilege it needs; and the
+        // category list a selected type refers to (Preview reads it, and
+        // over the Platform API it needs a second permission)
+        let checked = types + referredLists(of: types)
+        let checks = checked.map(permissionCheck)
 
         var sourcePermissions = [String: JamfPlatform.PermissionResult]()
         var destPermissions = [String: JamfPlatform.PermissionResult]()
         if sourceCheck.reachable {
-            sourcePermissions = keyed(await source.checkPermissions(checks), types: types)
+            sourcePermissions = keyed(await source.checkPermissions(checks), types: checked)
         }
         if destCheck.reachable {
-            destPermissions = keyed(await dest.checkPermissions(checks), types: types)
+            destPermissions = keyed(await dest.checkPermissions(checks), types: checked)
         }
 
         // counts only where the destination integration can actually list
@@ -190,8 +193,8 @@ enum Preflight {
                                destinationPermissions: destPermissions,
                                destinationCounts: destinationCounts,
                                unavailableTypes: unavailable,
-                               sourceGrant: grant(for: types, missing: sourcePermissions, on: source),
-                               destinationGrant: grant(for: types, missing: destPermissions, on: dest))
+                               sourceGrant: grant(for: checked, missing: sourcePermissions, on: source),
+                               destinationGrant: grant(for: checked, missing: destPermissions, on: dest))
     }
 
     /// Whether a type's objects tell an empty destination from one in use:
@@ -211,17 +214,30 @@ enum Preflight {
                                      jamfProPrivilege: type.access.read.first?.rawValue)
     }
 
+    /// The lists the selected types refer to that the check also reads:
+    /// categories, when a selected type refers to them and they aren't
+    /// selected themselves (scripts, policies, …).
+    static func referredLists(of types: [ObjectType]) -> [ObjectType] {
+        let keys = Set(types.map(\.key))
+        guard !keys.contains("categories"), types.contains(where: { $0.dependencies.contains("categories") }),
+              let categories = ObjectRegistry.type("categories") else { return [] }
+        return [categories]
+    }
+
     /// One sentence naming what to grant for the types refused (403) on
-    /// `client`'s tenant: every read privilege of each (some types need two).
+    /// `client`'s tenant: every read privilege of each (some types need two)
+    /// and every Jamf Account read permission (categories need two).
     static func grant(for types: [ObjectType], missing results: [String: JamfPlatform.PermissionResult],
                       on client: JamfPlatform.Client) -> String? {
         let refused = types.filter { results[$0.key] == .missingPermission }
         let checks = refused.flatMap { type -> [JamfPlatform.PermissionCheck] in
             let check = permissionCheck(type)
-            guard type.access.read.count > 1 else { return [check] }
-            return type.access.read.map { privilege in
+            let permissions = type.access.readPermissions
+            let privileges = type.access.read.map(\.rawValue)
+            return (0..<max(permissions.count, privileges.count, 1)).map { index in
                 var each = check
-                each.jamfProPrivilege = privilege.rawValue
+                each.permission = permissions[min(index, permissions.count - 1)]
+                each.jamfProPrivilege = privileges.isEmpty ? nil : privileges[min(index, privileges.count - 1)]
                 return each
             }
         }
