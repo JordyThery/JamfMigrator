@@ -73,6 +73,7 @@ Demo mode (JTKit step 10): `AppState.demo` (JTKit `DemoMode`, key `demoMode`) wi
 - An icon-only Classic PUT on a policy resets its Self Service display name: send it back in the same write.
 - PreStages: nested blocks need `id` and `versionLock` (`-1`/0 on create, the destination's on update); `adminPassword` is never returned; a manual Recovery Lock password is required when enabled (taken from Settings › Secrets; a Create without one writes a placeholder, an Update is Blocked: decided by Jordy on 2026-12-17).
 - Patch titles: the destination must subscribe first (Classic create from the same patch source), then the Pro title accepts only `application/merge-patch+json` PATCH. Patch title configurations list as a bare array.
+- Blueprints return a Wi-Fi password and an EAP network's user name, password and outer identity as ten asterisks (11.34.1); a mask is accepted back only with the payload's own `payloadIdentifier`, and the app gives payloads new ones. Such a Blueprint is Blocked on Create and Update, and Unchanged with a note when it's the same apart from them (`MigrationPlanner.maskedBlockReason`, in `compare`; see WATCHLIST.md).
 - Blueprints: settings use `{Included, Value}`; any PATCH makes a deployed Blueprint out of date; `PATCH` with `steps` replaces all steps; names can repeat; a deployed Blueprint can be deleted directly.
 - Benchmarks: no update endpoint (Replace = delete and recreate); duplicate title → 409; `syncState` only on list entries.
 - Deleting a device group that a Blueprint still uses → `422 HAS_DEPENDENCIES`.

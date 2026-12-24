@@ -349,6 +349,11 @@ actor MigrationEngine {
                 if case .update = context.action, let reason = object.updateBlockReason {
                     return (.blocked(reason: reason), [])
                 }
+                // nor with a password Jamf returned masked (the comparison
+                // already Blocks such a Blueprint; this is the backstop)
+                if let reason = MigrationPlanner.maskedBlockReason(MigrationPlanner.maskedValues(type, in: payload)) {
+                    return (.blocked(reason: reason), [])
+                }
                 exported(export?.writeTrimmed(type: type, ref: ref, payload: object.body, isXML: type.api.isClassic, hiding: hidden))
                 var warnings = object.warnings
 

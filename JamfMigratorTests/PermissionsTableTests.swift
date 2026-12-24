@@ -80,7 +80,7 @@ struct PermissionsTableTests {
         var needed = Set<String>()
         for type in ObjectRegistry.types + otherTypes {
             let access = type.access
-            needed.insert(access.readPermission)
+            needed.formUnion(access.readPermissions)
             if type.requiresGateway {
                 for action in gatewayOnlyActions[access.capability] ?? [] {
                     needed.insert("\(access.capability):\(action)")

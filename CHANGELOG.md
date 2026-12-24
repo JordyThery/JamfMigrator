@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- On a Jamf Platform API connection, the connection check and the error for categories name both permissions listing them needs, Categories — Read and Self Service configuration — Read. Types that refer to categories, such as scripts and policies, are checked for them too.
+- A Blueprint with a password Jamf doesn’t return, such as a Wi-Fi password, is no longer copied without it: Preview blocks it with the payload named, and Run checks again before writing. When it’s otherwise the same on both tenants, it shows as Unchanged with a note that hidden passwords can’t be compared.
+
 ## 1.5.0 — 2026-12-24
 
 - Blueprints and Compliance Benchmarks go to the right device group when a computer group and a mobile device group share a name.

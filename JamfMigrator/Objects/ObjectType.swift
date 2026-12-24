@@ -84,12 +84,23 @@ struct ObjectAccess: Sendable {
     var create: [JamfPro.Privilege] = []
     var update: [JamfPro.Privilege] = []
     var delete: [JamfPro.Privilege] = []
-    /// The Jamf Account permission reading the list needs, when it isn't
+    /// The Jamf Account permissions reading the list needs, when they aren't
     /// the capability's read.
-    var gatewayRead: String?
+    var gatewayReads: [String] = []
 
-    /// The Jamf Account permission the list needs, e.g. "policies:read".
-    var readPermission: String { gatewayRead ?? "\(capability):read" }
+    /// The Jamf Account permissions reading the list needs over the Platform
+    /// API, e.g. ["policies:read"]; categories need two.
+    var readPermissions: [String] { gatewayReads.isEmpty ? ["\(capability):read"] : gatewayReads }
+
+    /// The first of them, e.g. "policies:read".
+    var readPermission: String { readPermissions[0] }
+
+    /// The same access, reading the list with other Jamf Account permissions.
+    func readingWith(_ permissions: [String]) -> ObjectAccess {
+        var access = self
+        access.gatewayReads = permissions
+        return access
+    }
 
     /// The privileges a request with `method` needs.
     func privileges(for method: HTTPMethod) -> [JamfPro.Privilege] {
@@ -179,7 +190,10 @@ enum ObjectRegistry {
         // step 2
         ObjectType(key: "categories", displayName: "Categories", step: 2,
                    api: .pro(version: 1, resource: "categories"), listShape: .proPaginated,
-                   access: .crud("categories", read: .readCategories, create: .createCategories, update: .updateCategories, delete: .deleteCategories)),
+                   // listing them over the Platform API also needs self-service:read
+                   // (403 without it, 11.34.1); a direct connection needs only Read Categories
+                   access: ObjectAccess.crud("categories", read: .readCategories, create: .createCategories, update: .updateCategories, delete: .deleteCategories)
+                       .readingWith(JamfPlatform.Permission.categoriesListReads)),
         ObjectType(key: "buildings", displayName: "Buildings", step: 2,
                    api: .pro(version: 1, resource: "buildings"), listShape: .proPaginated,
                    access: .crud("buildings", read: .readBuildings, create: .createBuildings, update: .updateBuildings, delete: .deleteBuildings)),
@@ -420,7 +434,7 @@ enum ObjectRegistry {
                                         // Jamf's API asks for the update privilege and permission also to read them
                                         read: [.updateLocalAdminPasswordSettings, .readUserInitiatedEnrollment],
                                         update: [.updateLocalAdminPasswordSettings],
-                                        gatewayRead: "local-admin-passwords:update")),
+                                        gatewayReads: ["local-admin-passwords:update"])),
         ObjectType(key: "onboarding", displayName: "Onboarding", step: 13,
                    api: .pro(version: 1, resource: "onboarding"), listShape: .singleton,
                    access: .settings("onboarding", read: .readOnboardingConfiguration, update: .updateOnboardingConfiguration),

@@ -18,7 +18,13 @@ struct ObjectRef: Sendable, Hashable {
 enum ObjectLister {
 
     /// Every object of `type` on the tenant behind `client`.
+    /// A refused read names the type's Jamf Account permissions on a Platform
+    /// API connection (categories need two).
     static func list(_ type: ObjectType, on client: JamfPlatform.Client) async throws -> [ObjectRef] {
+        try await client.naming(permissions: type.access.readPermissions) { try await listRefs(type, on: client) }
+    }
+
+    private static func listRefs(_ type: ObjectType, on client: JamfPlatform.Client) async throws -> [ObjectRef] {
         let read = type.access.read
         switch type.listShape {
         case .proPaginated:
@@ -89,6 +95,10 @@ enum ObjectLister {
 
     /// The object's full payload: JSON dict for Pro, XML string for Classic.
     static func detail(_ type: ObjectType, id: String, on client: JamfPlatform.Client) async throws -> ObjectPayload {
+        try await client.naming(permissions: type.access.readPermissions) { try await payload(type, id: id, on: client) }
+    }
+
+    private static func payload(_ type: ObjectType, id: String, on client: JamfPlatform.Client) async throws -> ObjectPayload {
         if case .singleton = type.listShape {
             let response = try await client.send(.get, type.api.listPath, privileges: type.access.read)
             let json = try JSONSerialization.jsonObject(with: response.data) as? [String: Any] ?? [:]

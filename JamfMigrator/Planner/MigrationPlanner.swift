@@ -262,7 +262,17 @@ actor MigrationPlanner {
             plan.sourceDigest = digest(sourceDictionary)
             plan.plannedDependencies = dependencies(of: type, in: sourceDictionary, recorded: references.all,
                                                     plannedCreates: inputs.plannedCreates)
-            guard let existingDestId, let destPayload else { return plan }
+            // a Blueprint holding a password Jamf returns masked is never
+            // written: the copy can't hold the password (only when there is
+            // something to write)
+            let maskedReason = maskedBlockReason(maskedValues(type, in: payload))
+            guard let existingDestId, let destPayload else {
+                if let maskedReason {
+                    return ObjectPlan(typeKey: type.key, objectId: ref.id, name: ref.name, change: .blocked(reason: maskedReason),
+                                      sourceDigest: plan.sourceDigest)
+                }
+                return plan
+            }
             // normalize the destination object the same way and compare —
             // same action, locks and nested ids so the echoed fields cancel
             // out, and identity mappings because the destination payload
@@ -286,7 +296,7 @@ actor MigrationPlanner {
                     return ObjectPlan(typeKey: type.key, objectId: ref.id, name: ref.name, change: .blocked(reason: reason),
                                       sourceDigest: plan.sourceDigest)
                 }
-                if let reason = transformed.updateBlockReason {
+                if let reason = transformed.updateBlockReason ?? maskedReason {
                     return ObjectPlan(typeKey: type.key, objectId: ref.id, name: ref.name, change: .blocked(reason: reason),
                                       sourceDigest: plan.sourceDigest)
                 }
@@ -310,8 +320,11 @@ actor MigrationPlanner {
             let diff = PayloadDiff.hidingSecrets(PayloadDiff.diff(source: sourceDictionary, destination: destDictionary),
                                                  values: Array(inputs.secrets.values))
             if diff.isEmpty {
+                // masked values compare as the same mask on both sides
+                let holdsMasks = maskedReason != nil || !maskedValues(type, in: destPayload).isEmpty
                 return ObjectPlan(typeKey: type.key, objectId: ref.id, name: ref.name,
                                   change: .unchanged(destId: existingDestId),
+                                  warnings: holdsMasks ? [maskedUnchangedNote] : [],
                                   sourceDigest: plan.sourceDigest, destDigest: plan.destDigest)
             }
             // the accounts that keep the destination reachable are never changed
@@ -322,7 +335,7 @@ actor MigrationPlanner {
             }
             // an update that would replace a password Jamf Pro doesn't return
             // is never written (only when there is something to update)
-            if let reason = transformed.updateBlockReason {
+            if let reason = transformed.updateBlockReason ?? maskedReason {
                 return ObjectPlan(typeKey: type.key, objectId: ref.id, name: ref.name, change: .blocked(reason: reason),
                                   sourceDigest: plan.sourceDigest, destDigest: plan.destDigest)
             }
@@ -335,6 +348,34 @@ actor MigrationPlanner {
                               plannedDependencies: plan.plannedDependencies)
         }
     }
+
+    // MARK: Values Jamf returns masked
+
+    /// The values Jamf returned masked in a Blueprint's configuration
+    /// profile payloads, e.g. a Wi-Fi password as ten asterisks. The app
+    /// can't read them, and it gives payloads new identifiers, so Jamf would
+    /// refuse the mask (400) or the copy would have no password.
+    static func maskedValues(_ type: ObjectType, in payload: ObjectPayload) -> [JamfPlatform.MaskedValues.Location] {
+        guard type.key == "blueprints", case .json(let json) = payload, let steps = json["steps"],
+              JSONSerialization.isValidJSONObject([steps]),
+              let data = try? JSONSerialization.data(withJSONObject: steps),
+              let lossless = try? LosslessJSON(data: data)
+        else { return [] }
+        return JamfPlatform.MaskedValues.locations(inSteps: lossless)
+    }
+
+    /// Why a Blueprint with masked values is Blocked, naming its payloads;
+    /// nil without any.
+    static func maskedBlockReason(_ locations: [JamfPlatform.MaskedValues.Location]) -> String? {
+        var names = [String]()
+        for name in locations.map(\.payloadName) where !names.contains(name) { names.append(name) }
+        guard !names.isEmpty else { return nil }
+        let list = names.map { "“\($0)”" }.joined(separator: ", ")
+        return "Jamf doesn’t return the password in \(names.count == 1 ? "payload" : "payloads") \(list), so this Blueprint can’t be copied; set it up in Jamf Pro."
+    }
+
+    /// The note on an Unchanged Blueprint with masked values.
+    static let maskedUnchangedNote = "Hidden passwords can’t be compared: Jamf doesn’t return them."
 
     /// The compared-only field that carries a Blueprint's deploy state
     /// (never written: the transform strips `deploymentState`).
