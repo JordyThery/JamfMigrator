@@ -1,28 +1,16 @@
 # Changelog
 
-## Unreleased
+## 1.5.0 — 2026-12-24
 
-- When Jamf refuses the sign-in, the message now says plainly that the client ID and secret, or the username and password, aren’t accepted.
-- Preview and the run report say that an enrollment customization’s panes and branding image aren’t copied, and the source’s image address is no longer written to the destination. An update keeps the image set on the destination.
 - A policy that applies a disk encryption configuration is held back with the reason, instead of pointing at another configuration on the destination.
 - A Jamf Pro user account that signs in through LDAP keeps its LDAP server on the destination (matched by name; held back when the server isn’t there). An account with Custom privileges is copied with a warning to set its privileges on the destination.
-- A distribution point keeps its backup distribution point on the destination, and an update that could clear its passwords is held back with the reason.
-- The SMTP server settings are sent in the format Jamf Pro’s API documents.
-- Mobile device PreStages with a list of device names no longer show as changed after every run.
-- A patch management title whose site isn’t on the destination now says so.
-- Blueprints and Compliance Benchmarks scoped to a device group now go to the group of the same kind on the destination when a computer group and a mobile device group share a name. When the destination has two groups of one kind with that name, the Blueprint or Benchmark is held back with the reason.
-- When the destination refuses a Self Service icon, the run report names the privileges that allow the upload; any one of them is enough.
-- Wipe Tenant’s Confirm step shows whether the typed name matches and what is still to do before Delete turns on. Clone Tenant’s Preview step says why Continue is off.
-- Clone Tenant and Wipe Tenant say when the run report couldn’t be saved, and Wipe Tenant now offers Show Report in Finder at the end.
-- Closing Clone Tenant or Wipe Tenant no longer shows the problem it was showing again in the main window.
-- After a stopped run, Resume Run is the last and default button in the run window (Return chooses it; it still asks first).
-- Open Secrets Settings… in Clone Tenant opens Settings on the Secrets tab.
-- Review After the Run lists each object with its type.
-- The View menu has Show Sidebar / Hide Sidebar (⌃⌘S).
-- The delete mode banner is a darker red, so its text is easier to read in light and dark appearance.
-- In the inspector, long reasons and warnings above the differences scroll instead of being cut off, and the main window is tall enough for the Clone Tenant and Wipe Tenant sheets.
-- Object names that are cut short in the object list, the run log and the progress line show in full when you hover over them.
-- VoiceOver: a Keychain problem in Settings › Secrets is announced, headings and Verify’s counts are read in words instead of symbols, the object list reads each name once, and Verify and Review After the Run rows are read as one item.
+- A distribution point keeps its backup distribution point, and an update that could clear its passwords is held back with the reason.
+- Blueprints and Compliance Benchmarks scoped to a device group go to the group of the same kind when a computer group and a mobile device group share a name. When the destination has two groups of one kind with that name, they are held back with the reason.
+- Enrollment customizations: Preview and the run report say that panes and the branding image aren’t copied, the source’s image address is no longer written to the destination, and an update keeps the destination’s image.
+- Smaller fixes: the SMTP server settings are sent in the format Jamf Pro’s API documents; mobile device PreStages with a list of device names no longer show as changed after every run; a patch management title whose site isn’t on the destination says so; a refused Self Service icon names the privileges that allow the upload; a refused sign-in says plainly that the credentials aren’t accepted.
+- Clone Tenant and Wipe Tenant: Wipe’s Confirm step shows whether the typed name matches and what is still to do, Clone’s Preview step says why Continue is off, both say when the run report couldn’t be saved, Wipe offers Show Report in Finder, closing no longer shows their problem again in the main window, and Open Secrets Settings… opens the Secrets tab.
+- Interface: after a stopped run, Resume Run is the default button (it still asks first); Review After the Run lists each object with its type; View › Show Sidebar / Hide Sidebar (⌃⌘S); a darker delete mode banner that is easier to read; long reasons in the inspector scroll; the main window is tall enough for Clone Tenant and Wipe Tenant; names cut short show in full on hover.
+- VoiceOver: a Keychain problem in Settings › Secrets is announced, headings and Verify’s counts are read in words, the object list reads each name once, and Verify and Review After the Run rows read as one item.
 
 ## 1.4.1 — 2026-12-18
 
