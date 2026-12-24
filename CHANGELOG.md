@@ -19,7 +19,8 @@
 - Open Secrets Settings… in Clone Tenant opens Settings on the Secrets tab.
 - Review After the Run lists each object with its type.
 - The View menu has Show Sidebar / Hide Sidebar (⌃⌘S).
-- In the inspector, long reasons and warnings above the differences scroll instead of being cut off, and the main window keeps a minimum height.
+- The delete mode banner is a darker red, so its text is easier to read in light and dark appearance.
+- In the inspector, long reasons and warnings above the differences scroll instead of being cut off, and the main window is tall enough for the Clone Tenant and Wipe Tenant sheets.
 - Object names that are cut short in the object list, the run log and the progress line show in full when you hover over them.
 - VoiceOver: a Keychain problem in Settings › Secrets is announced, headings and Verify’s counts are read in words instead of symbols, the object list reads each name once, and Verify and Review After the Run rows are read as one item.
 

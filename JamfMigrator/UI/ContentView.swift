@@ -41,8 +41,10 @@ struct ContentView: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .tourAnchor(TourAnchorID.inspector)
         }
-        // the three columns' minimums (240 + 320 + 360) and their dividers fit
-        .frame(minWidth: Self.minimumWidth, minHeight: 480)
+        // the three columns' minimums (240 + 320 + 360) and their dividers
+        // fit; the height keeps Clone Tenant's and Wipe Tenant's sheets
+        // inside the window
+        .frame(minWidth: Self.minimumWidth, minHeight: Self.minimumHeight)
         .guidedTour(appState.tour)
         .safeAreaInset(edge: .top, spacing: 0) {
             if appState.mode == .delete {
@@ -186,6 +188,8 @@ struct ContentView: View {
 
     /// The window's minimum width: the three columns' minimums and the dividers.
     static let minimumWidth: CGFloat = 240 + 320 + 360 + 20
+    /// Taller than the Clone Tenant (480) and Wipe Tenant (500) sheets.
+    static let minimumHeight: CGFloat = 560
 
     private var runConfirmationTitle: String { appState.runConfirmationTitle }
 
@@ -218,6 +222,11 @@ struct RunBlockedNotice: View {
 struct DeleteModeBanner: View {
     @Environment(AppState.self) private var appState
 
+    /// #C41E3A in both appearances: white text on it is 5.8:1, where the
+    /// system red in dark appearance (#FF453A) gave about 3.4:1.
+    static let backgroundRGB: (red: Double, green: Double, blue: Double) = (0xC4 / 255, 0x1E / 255, 0x3A / 255)
+    static let background = Color(red: backgroundRGB.red, green: backgroundRGB.green, blue: backgroundRGB.blue)
+
     var body: some View {
         HStack(spacing: 8) {
             Image(systemName: "trash.fill")
@@ -234,7 +243,7 @@ struct DeleteModeBanner: View {
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 6)
-        .background(Color.red, in: .rect)
+        .background(Self.background, in: .rect)
         .foregroundStyle(.white)
         .environment(\.colorScheme, .dark)
         .accessibilityElement(children: .contain)

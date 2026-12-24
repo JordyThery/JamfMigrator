@@ -269,3 +269,26 @@ struct WipeGateLineTests {
     }
 }
 
+
+/// The delete-mode banner's white text is readable, and the main window
+/// is taller than the sheets it shows.
+@MainActor
+struct BannerAndWindowTests {
+    /// WCAG relative luminance of an sRGB colour.
+    private func luminance(_ rgb: (red: Double, green: Double, blue: Double)) -> Double {
+        func linear(_ c: Double) -> Double { c <= 0.04045 ? c / 12.92 : pow((c + 0.055) / 1.055, 2.4) }
+        return 0.2126 * linear(rgb.red) + 0.7152 * linear(rgb.green) + 0.0722 * linear(rgb.blue)
+    }
+
+    @Test("White text on the delete-mode banner is at least 4.5:1")
+    func bannerContrast() {
+        let ratio = (1.0 + 0.05) / (luminance(DeleteModeBanner.backgroundRGB) + 0.05)
+        #expect(ratio >= 4.5, "\(ratio)")
+    }
+
+    @Test("The main window's minimum height is taller than the Clone Tenant and Wipe Tenant sheets")
+    func windowMinimumHeight() {
+        #expect(ContentView.minimumHeight >= 560)
+        #expect(ContentView.minimumHeight > 500)
+    }
+}
