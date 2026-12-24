@@ -111,6 +111,12 @@ API roles and clients, and package files below.
   password is created with a placeholder and never updated (its password
   can’t be read); change it in Jamf Pro. PreStage admin, SMTP, single sign-on
   and webhook passwords must be re-entered on the destination.
+- **Blueprints with a hidden password**: Jamf returns a Wi-Fi password, and an
+  EAP network’s user name, password and outer identity, as asterisks. Such a
+  Blueprint is Blocked when it would be created or updated, with the payload
+  named; set it up in Jamf Pro. When it’s the same on both tenants apart from
+  those values, it shows as Unchanged with a note that hidden passwords can’t
+  be compared.
 - **Inventory**: computers and mobile devices are out of scope, so static
   groups are created empty.
 - FileVault escrow profiles, Apple School Manager classes and patch-service
