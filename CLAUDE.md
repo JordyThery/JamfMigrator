@@ -15,6 +15,7 @@ Shared code, the standards for every app and the rules for UI tests and live che
 - App-only work: open the app's own project (`JamfMigrator.xcodeproj`). It builds against the published JTKit. Releases are built from it too.
 - Anything that changes JTKit: work in `~/Developer/Apps.xcworkspace`.
 - Never have the app open in both at once.
+- Change JTKit only when the owner asks for it.
 - Only the test folders are filesystem-synchronized groups; the app target's files are listed in the project. Don't edit `project.pbxproj` by hand for files or targets: put new app code in an existing file, or ask the owner to add the file in Xcode. A new JTKit version (the minimum and `Package.resolved`) is resolved from the app's own project against the published JTKit.
 - macOS 26 only (Liquid Glass), sandboxed, Swift 5 language mode, async/await. No storyboards, no Combine.
 
