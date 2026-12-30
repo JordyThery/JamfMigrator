@@ -1,5 +1,5 @@
 #!/bin/zsh
-# Jamf Migrator's release check (JTKit ROADMAP step 11). Claude runs it
+# Jamf Migrator's release check ("Testing" in JTKit's CLAUDE.md). Claude runs it
 # unattended with nohup; the report lands in
 # ~/Library/Application Support/JTKit Release Check/runs/.
 #

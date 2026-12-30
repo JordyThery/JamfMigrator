@@ -1,6 +1,6 @@
 # Jamf Migrator: roadmap
 
-Ideas for later releases. Nothing here is decided until Jordy picks it.
+Ideas for later releases. Nothing here is decided until the owner picks it.
 
 ## Design ideas from the design review of 2026-12-23
 
