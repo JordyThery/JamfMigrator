@@ -267,7 +267,7 @@ private struct ConnectStep: View {
                 } else {
                     VStack(alignment: .leading, spacing: 6) {
                         if !preflight.missingPermissionTypes.isEmpty {
-                            Label("Missing permission for: \(PreflightReport.displayNames(preflight.missingPermissionTypes)). These types will fail; grant the permission and test again, or leave them out.",
+                            Label("Missing permission for: \(preflight.names(preflight.missingPermissionTypes)). These types will fail; grant the permission and test again, or leave them out.",
                                   systemImage: "exclamationmark.triangle.fill")
                                 .statusColor(.orange)
                             ForEach(preflight.grants, id: \.tenant) { grant in
@@ -278,16 +278,16 @@ private struct ConnectStep: View {
                             }
                         }
                         if !preflight.notFoundTypes.isEmpty {
-                            Label("Not found: \(PreflightReport.displayNames(preflight.notFoundTypes)). A tenant doesn’t have these lists, so these types will fail; leave them out.",
+                            Label("Not found: \(preflight.names(preflight.notFoundTypes)). A tenant doesn’t have these lists, so these types will fail; leave them out.",
                                   systemImage: "folder.badge.questionmark")
                                 .statusColor(.orange)
                         }
                         if !preflight.uncheckedTypes.isEmpty {
-                            Label("Couldn’t check: \(PreflightReport.displayNames(preflight.uncheckedTypes)). The check got an error or no answer; these types may still work. Choose Test Again to retry.",
+                            Label("Couldn’t check: \(preflight.names(preflight.uncheckedTypes)). The check got an error or no answer; these types may still work. Choose Test Again to retry.",
                                   systemImage: "questionmark.circle")
                                 .foregroundStyle(.secondary)
                         }
-                        let failing = preflight.missingPermissionTypes + preflight.notFoundTypes
+                        let failing = preflight.failingTypes
                         if !failing.isEmpty {
                             Button(preflight.uncheckedTypes.isEmpty ? "Leave These Types Out" : "Leave Out the Types That Will Fail") {
                                 appState.selectedTypeKeys.subtract(failing)
@@ -410,7 +410,7 @@ private struct PrepareStep: View {
             }
 
             Section("Secrets") {
-                Text("Passwords the API won’t return are written from Settings › Secrets, or as the “\(placeholderSecret)” placeholder.")
+                Text("Passwords the API won’t return come from Settings › Secrets. Without one, Preview warns for a new object and blocks an update that needs it.")
                     .font(.callout)
                     .foregroundStyle(.secondary)
                 // straight to the Secrets tab, not the last one shown

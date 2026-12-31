@@ -412,13 +412,20 @@ enum ProTransformer {
             // from Settings › Secrets, or the update is Blocked
             accounts["adminPassword"] = nil
             let hasLocalAdmin = accounts["localAdminAccountEnabled"] as? Bool == true
-            if hasLocalAdmin, let secret = context.secrets["prestageadmin"] {
-                accounts["adminPassword"] = secret
-            } else {
-                if hasLocalAdmin && isUpdate {
-                    updateBlockReasons.append("Set the PreStage admin password in Settings › Secrets.")
+            // no local admin account, no password: nothing to say
+            if hasLocalAdmin {
+                if let secret = context.secrets["prestageadmin"] {
+                    accounts["adminPassword"] = secret
+                    // one password for all of them, whatever the source has
+                    warnings.append(isUpdate
+                        ? "The local admin account gets the PreStage admin password from Settings › Secrets, also when the destination has another one. Every PreStage with a local admin account that is created or updated gets the same password."
+                        : "The local admin account gets the PreStage admin password from Settings › Secrets. Every PreStage with a local admin account that is created or updated gets the same password.")
+                } else {
+                    if isUpdate {
+                        updateBlockReasons.append("Set the PreStage admin password in Settings › Secrets.")
+                    }
+                    warnings.append("The admin password isn’t returned by the API; set it on the destination PreStage.")
                 }
-                warnings.append("The admin password isn’t returned by the API; set it on the destination PreStage.")
             }
             out["accountSettings"] = accounts
         }

@@ -10,6 +10,11 @@ Ideas for later releases. Nothing here is decided until the owner picks it.
 - **Say once why Run is off:** the reason shows at the top of the object list and in the bottom bar. Drop the bottom bar (its UI test `run-blocked-bottom` changes with it).
 - **Shorter Guided Tour cards:** trim each card to one or two sentences.
 
+## Design ideas from the design review of 2026-12-31
+
+- **Long tenant names in the sidebar:** the source and destination names are shortened until they look almost the same. Show more of each name, for example on a second line, or the full name in a tooltip.
+- **The counts line above the object list:** it is cut off at the default width. Let it wrap, or give it a tooltip with the full text.
+
 ## From the code review of 2026-12-23
 
 - **Enrollment customization panes:** copy the single sign-on, LDAP and text panes (`pro/v1/enrollment-customization/{id}/all|sso|ldap|text`) with the customization, and its branding image. Today only the customization itself is copied, with a warning.

@@ -22,21 +22,29 @@ struct ContentView: View {
     @State private var showRunSheet = false
     @State private var showCloneWizard = false
     @State private var showWipeWizard = false
+    /// The delete mode banner's height, which grows when its text wraps.
+    @State private var bannerHeight: CGFloat = 0
 
     var body: some View {
         @Bindable var appState = appState
+        // the split view doesn't pass the banner's safe area on to its
+        // columns: without this it covers their first rows
+        let belowBanner = appState.mode == .delete ? bannerHeight : 0
 
         NavigationSplitView {
             SidebarView()
+                .padding(.top, belowBanner)
                 .navigationSplitViewColumnWidth(min: 240, ideal: 280)
         } content: {
             ObjectListView()
+                .padding(.top, belowBanner)
                 .navigationSplitViewColumnWidth(min: 320, ideal: 420)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .tourAnchor(TourAnchorID.plan)
         } detail: {
             // the diff's three columns stay readable
             InspectorView()
+                .padding(.top, belowBanner)
                 .navigationSplitViewColumnWidth(min: 360, ideal: 480)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .tourAnchor(TourAnchorID.inspector)
@@ -49,6 +57,7 @@ struct ContentView: View {
         .safeAreaInset(edge: .top, spacing: 0) {
             if appState.mode == .delete {
                 DeleteModeBanner()
+                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { bannerHeight = $0 }
             }
         }
         .safeAreaInset(edge: .bottom, spacing: 0) {

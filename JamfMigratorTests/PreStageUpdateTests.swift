@@ -145,10 +145,36 @@ struct PreStageAdminPasswordTests {
         context.secrets = ["prestageadmin": Self.secret]
         let out = try written(computers, preStage(phone: "1"), context)
         #expect((out.json["accountSettings"] as? [String: Any])?["adminPassword"] as? String == Self.secret)
-        #expect(!out.object.warnings.contains { $0.contains("admin password") })
         // never for a PreStage without a local admin account
-        let off = try written(computers, preStage(phone: "1", admin: false), context).json
-        #expect((off["accountSettings"] as? [String: Any])?["adminPassword"] == nil)
+        let off = try written(computers, preStage(phone: "1", admin: false), context)
+        #expect((off.json["accountSettings"] as? [String: Any])?["adminPassword"] == nil)
+        #expect(!off.object.warnings.contains { $0.contains("admin password") })
+    }
+
+    @Test("Preview says that a new and an updated PreStage get the one password from Secrets")
+    func previewSaysWhichPasswordIsWritten() throws {
+        let secrets = ["prestageadmin": Self.secret]
+        func note(_ plan: ObjectPlan) -> String? { plan.warnings.first { $0.contains("PreStage admin password from Settings › Secrets") } }
+        let create = compare(computers, source: preStage(phone: "1"), destination: nil, secrets: secrets)
+        let update = compare(computers, source: preStage(phone: "1"), destination: preStage(phone: "2"), secrets: secrets)
+        #expect(create.change == .create && update.change == .update(destId: "8"))
+        #expect(try #require(note(create)).contains("gets the same password"))
+        #expect(try #require(note(update)).contains("also when the destination has another one"))
+        #expect(!(create.warnings + update.warnings).contains { $0.contains(Self.secret) || $0.contains("isn’t returned") })
+        // nothing is written, or there is no local admin account: no note
+        #expect(note(compare(computers, source: preStage(phone: "1"), destination: preStage(phone: "1"), secrets: secrets)) == nil)
+        #expect(note(compare(computers, source: preStage(phone: "1", admin: false), destination: nil, secrets: secrets)) == nil)
+        // and the new PreStage really gets it
+        var context = TransformContext()
+        context.secrets = secrets
+        #expect((try written(computers, preStage(phone: "1"), context).json["accountSettings"] as? [String: Any])?["adminPassword"] as? String == Self.secret)
+    }
+
+    @Test("Without a local admin account there is no password warning", arguments: [true, false])
+    func noAccountNoWarning(isUpdate: Bool) throws {
+        let context = TransformContext(action: isUpdate ? .update(destId: "8") : .create)
+        let out = try written(computers, preStage(phone: "1", admin: false), context)
+        #expect(!out.object.warnings.contains { $0.contains("password") })
     }
 
     @Test func aCreateWithoutItWarns() throws {
@@ -376,6 +402,26 @@ struct PreStageUpdateAnswerTests {
         #expect(!MigrationEngine.mayHaveBeenSaved(error(.transport(method: "PUT", path: "p", code: .notConnectedToInternet, message: ""))))
         #expect(!MigrationEngine.mayHaveBeenSaved(error(.status(409, body: nil, text: nil, method: "PUT", path: "p"))))
         #expect(!MigrationEngine.mayHaveBeenSaved(error(.signIn(status: 500, body: nil, text: nil))))
+    }
+
+    @Test("A connection error only counts as not saved when the update certainly never reached Jamf")
+    func neverReached() {
+        func mayBeSaved(_ code: URLError.Code, path: String = "pro/v3/computer-prestages/8") -> Bool {
+            MigrationEngine.mayHaveBeenSaved(JamfPlatform.APIError(.transport(method: "PUT", path: path, code: code, message: "")))
+        }
+        for code: URLError.Code in [.notConnectedToInternet, .cannotFindHost, .dnsLookupFailed, .cannotConnectToHost,
+                                    .serverCertificateUntrusted, .serverCertificateHasBadDate, .serverCertificateHasUnknownRoot,
+                                    .serverCertificateNotYetValid, .clientCertificateRejected, .clientCertificateRequired,
+                                    .appTransportSecurityRequiresSecureConnection, .badURL, .unsupportedURL] {
+            #expect(!mayBeSaved(code), "\(code)")
+        }
+        // these can happen after the update was sent
+        for code: URLError.Code in [.timedOut, .networkConnectionLost, .cancelled, .secureConnectionFailed, .badServerResponse, .unknown] {
+            #expect(mayBeSaved(code), "\(code)")
+        }
+        // the sign-in got no answer: the update was refused or never sent
+        #expect(!mayBeSaved(.timedOut, path: "/auth/token"))
+        #expect(!mayBeSaved(.networkConnectionLost, path: "/api/v1/oauth/token?x=1"))
     }
 
     @Test("The note says when a password couldn't be checked, never the password")

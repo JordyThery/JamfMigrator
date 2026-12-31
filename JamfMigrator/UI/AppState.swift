@@ -720,9 +720,9 @@ final class AppState {
     }
 
     /// Settings › Secrets; demo runs never read them (the Keychain), so
-    /// they write the placeholder.
+    /// they work as if none are set.
     /// - Throws: `SecretStoreError` when the Keychain can't read one: a
-    ///   Preview or run then stops rather than writing the placeholder.
+    ///   Preview or run then stops rather than working as if it isn't set.
     private func serviceSecrets() throws -> [String: String] {
         guard !demo.isOn else { return [:] }
         var secrets = [String: String]()

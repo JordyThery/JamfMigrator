@@ -103,13 +103,15 @@ API roles and clients, and package files below.
   attached files aren’t (the run report warns).
 - **Secrets the API won’t return**: the directory binding, LDAP, file share
   (read/write and read-only), PreStage admin and PreStage Recovery Lock
-  passwords are taken from **Settings › Secrets**. Without one, a new object
-  is created with a placeholder password (the row warns; change it on the
-  destination), but an existing one is never updated with it: such an Update
-  of an LDAP server, a directory binding, or a computer PreStage with a local
-  admin account or a manual Recovery Lock is Blocked until the password is in
-  Settings › Secrets. A new PreStage gets no placeholder for its admin
-  password: the row warns, and you set it on the destination. A policy that sets a local account
+  passwords are taken from **Settings › Secrets**. Without one, a new LDAP
+  server, directory binding or manual Recovery Lock gets a placeholder
+  password, and a new file share or PreStage admin account is created without
+  its password; the row warns, and you set the real one on the destination. An
+  Update that needs a missing password is Blocked until it is in Settings ›
+  Secrets. The PreStage admin password is one password for all: every computer
+  PreStage with a local admin account that a run creates or updates gets it,
+  also when the destination has another one, and Preview says so on each row.
+  A policy that sets a local account
   password is created with a placeholder and never updated (its password
   can’t be read); change it in Jamf Pro. SMTP, single sign-on and webhook
   passwords must be re-entered on the destination.

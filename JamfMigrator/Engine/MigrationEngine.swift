@@ -448,16 +448,30 @@ actor MigrationEngine {
 
     /// Whether a failed update may still have been saved: a server error (the
     /// Platform API answers 500 to PreStage updates it saves, see
-    /// WATCHLIST.md) or a connection that dropped. A refused sign-in or
-    /// request wasn't, nor one that never reached a server.
+    /// WATCHLIST.md) or a connection that ended without an answer (a timeout,
+    /// a drop, a cancellation). A refused sign-in or request wasn't, nor one
+    /// that certainly never reached Jamf, nor one whose sign-in got no answer:
+    /// the update was then refused (401) or never sent.
     static func mayHaveBeenSaved(_ error: any Error) -> Bool {
         switch (error as? JamfPlatform.APIError)?.kind {
         case .status(let status, _, _, _, _): (500..<600).contains(status)
-        case .transport(_, _, let code, _):
-            ![.notConnectedToInternet, .cannotFindHost, .dnsLookupFailed, .cannotConnectToHost].contains(code)
+        case .transport(_, let path, let code, _):
+            !neverReachedCodes.contains(code)
+                && path.split(separator: "?").first?.lowercased().hasSuffix("token") != true
         default: false
         }
     }
+
+    /// Connection errors after which Jamf certainly didn't get the request:
+    /// no connection, a refused certificate, or a request macOS didn't send.
+    /// Not `secureConnectionFailed`: mostly a failed handshake, but it can't
+    /// be told apart from a secure connection that broke after sending.
+    static let neverReachedCodes: Set<URLError.Code> = [
+        .notConnectedToInternet, .cannotFindHost, .dnsLookupFailed, .cannotConnectToHost,
+        .serverCertificateUntrusted, .serverCertificateHasBadDate, .serverCertificateHasUnknownRoot,
+        .serverCertificateNotYetValid, .clientCertificateRejected, .clientCertificateRequired,
+        .appTransportSecurityRequiresSecureConnection, .badURL, .unsupportedURL,
+    ]
 
     /// Reads the updated object back and compares it as Verify does.
     private func readBack(_ type: ObjectType, ref: ObjectRef, source payload: ObjectPayload, destId: String,

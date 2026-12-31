@@ -547,6 +547,28 @@ struct CategoriesPermissionTests {
                 "categories selected: checked once, as themselves")
     }
 
+    @Test func leavingTypesOutTakesTheTypesThatNeedCategories() async throws {
+        let tenants = try Tenants(direct: false, handler: Self.refusing(["src /pro/v1/categories"]))
+        defer { tenants.cleanUp() }
+        // not selected, and selected: the types that need them are named and left out
+        for selected: Set<String> in [["scripts", "policies", "buildings"], ["categories", "scripts", "policies", "buildings"]] {
+            let report = await Preflight.run(source: tenants.sourceClient, dest: tenants.destinationClient, typeKeys: selected)
+            #expect(Set(report.failingTypes) == ["categories", "scripts", "policies"])
+            #expect(report.names(report.missingPermissionTypes) == "Categories (needed by Scripts, Policies)")
+            let left = selected.subtracting(report.failingTypes)
+            #expect(left == ["buildings"])
+            let again = await Preflight.run(source: tenants.sourceClient, dest: tenants.destinationClient, typeKeys: left)
+            #expect(again.flaggedTypes.isEmpty, "the next check has nothing left to leave out")
+        }
+        let alone = await Preflight.run(source: tenants.sourceClient, dest: tenants.destinationClient, typeKeys: ["categories"])
+        #expect(alone.names(["categories"]) == "Categories" && alone.failingTypes == ["categories"])
+        // readable categories: only the refused type itself goes
+        let other = try Tenants(direct: false, handler: Self.refusing(["src /pro/v1/scripts"]))
+        defer { other.cleanUp() }
+        let refused = await Preflight.run(source: other.sourceClient, dest: other.destinationClient, typeKeys: ["scripts", "policies"])
+        #expect(refused.failingTypes == ["scripts"])
+    }
+
     @Test func aDirectConnectionNamesOnlyReadCategories() async throws {
         let tenants = try Tenants(handler: Self.refusing(["dst /api/v1/categories"]))
         defer { tenants.cleanUp() }

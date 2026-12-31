@@ -33,6 +33,9 @@ struct PreflightReport: Sendable {
     /// connects directly. They aren't probed — they are Blocked by design,
     /// not missing a permission.
     var unavailableTypes: [String] = []
+    /// Selected types that refer to categories: without the category list,
+    /// everything of these types is Blocked too.
+    var categoryDependents: [String] = []
     /// What to grant on each tenant for the types it may not read, in
     /// JTKit's words: Jamf Account permissions behind the gateway, Jamf Pro
     /// privileges on a direct connection. Nil when nothing is missing there.
@@ -91,6 +94,24 @@ struct PreflightReport: Sendable {
     /// Every type in one of the three lists.
     var flaggedTypes: [String] {
         missingPermissionTypes + notFoundTypes + uncheckedTypes
+    }
+
+    /// The types that will fail, for the button that leaves them out: those
+    /// refused or not found, and those that need the category list when that
+    /// is one of them (it can be checked without being selected).
+    var failingTypes: [String] {
+        let failing = missingPermissionTypes + notFoundTypes
+        guard failing.contains("categories") else { return failing }
+        return failing + categoryDependents.filter { !failing.contains($0) }
+    }
+
+    /// Display names for `keys`; Categories also says which selected types
+    /// need them: "Categories (needed by Scripts, Policies)".
+    func names(_ keys: [String]) -> String {
+        ObjectRegistry.types.filter { keys.contains($0.key) }.map { type in
+            guard type.key == "categories", !categoryDependents.isEmpty else { return type.displayName }
+            return "\(type.displayName) (needed by \(Self.displayNames(categoryDependents)))"
+        }.joined(separator: ", ")
     }
 
     /// Keys with a result matching `match` on either tenant.
@@ -193,6 +214,7 @@ enum Preflight {
                                destinationPermissions: destPermissions,
                                destinationCounts: destinationCounts,
                                unavailableTypes: unavailable,
+                               categoryDependents: types.filter { $0.dependencies.contains("categories") }.map(\.key),
                                sourceGrant: grant(for: checked, missing: sourcePermissions, on: source),
                                destinationGrant: grant(for: checked, missing: destPermissions, on: dest))
     }

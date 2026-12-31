@@ -6,7 +6,10 @@
 - A Blueprint with a password Jamf doesn’t return, such as a Wi-Fi password, is no longer copied without it: Preview blocks it with the payload named, and Run checks again before writing. When it’s otherwise the same on both tenants, it shows as Unchanged with a note that hidden passwords can’t be compared.
 - Mobile device PreStages with a list of device names can be copied and updated again. An update keeps which names Jamf already gave to a device.
 - A PreStage update that Jamf saves but answers with a server error is no longer reported as failed: the app reads the PreStage back and reports what it finds. When it can’t be read back, the update shows as Not Confirmed, and Resume Run checks it again.
-- Settings › Secrets has a field for the PreStage admin password. Updating a computer PreStage with a local admin account waits until it is set, so the update can’t remove the account’s password.
+- Settings › Secrets has a field for the PreStage admin password. Every computer PreStage with a local admin account that is created or updated gets it, and Preview says so. Updating one waits until the password is set, so the update can’t remove the account’s password. PreStages without a local admin account no longer show a password warning.
+- Clone Tenant’s connection check names the types that need categories, and Leave These Types Out leaves those out too.
+- Settings › Secrets and Clone Tenant say correctly what happens when a password isn’t set.
+- The delete mode banner no longer covers the tenant picker.
 
 ## 1.5.0 — 2026-12-24
 
