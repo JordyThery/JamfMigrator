@@ -4,6 +4,9 @@
 
 - On a Jamf Platform API connection, the connection check and the error for categories name both permissions listing them needs, Categories — Read and Self Service configuration — Read. Types that refer to categories, such as scripts and policies, are checked for them too.
 - A Blueprint with a password Jamf doesn’t return, such as a Wi-Fi password, is no longer copied without it: Preview blocks it with the payload named, and Run checks again before writing. When it’s otherwise the same on both tenants, it shows as Unchanged with a note that hidden passwords can’t be compared.
+- Mobile device PreStages with a list of device names can be copied and updated again. An update keeps which names Jamf already gave to a device.
+- A PreStage update that Jamf saves but answers with a server error is no longer reported as failed: the app reads the PreStage back and reports what it finds. When it can’t be read back, the update shows as Not Confirmed, and Resume Run checks it again.
+- Settings › Secrets has a field for the PreStage admin password. Updating a computer PreStage with a local admin account waits until it is set, so the update can’t remove the account’s password.
 
 ## 1.5.0 — 2026-12-24
 

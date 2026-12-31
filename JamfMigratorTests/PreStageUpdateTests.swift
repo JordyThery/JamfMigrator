@@ -77,6 +77,27 @@ struct PreStageDeviceNameTests {
         #expect(differs.diff.map(\.path) == ["names/prestageDeviceNames[0]/deviceName"])
     }
 
+    @Test("The order is no difference, as Jamf returns the names by id; how often a name is listed is")
+    func order() throws {
+        let source = preStage([entry("One", "1", false), entry("New", "2", false), entry("Two", "3", false)])
+        let destination = preStage([entry("One", "7", false), entry("Two", "8", false), entry("New", "9", false)])
+        #expect(compare(mobiles, source: source, destination: destination).change == .unchanged(destId: "8"))
+        let twice = preStage([entry("One", "1", false), entry("One", "2", false)])
+        #expect(compare(mobiles, source: twice, destination: preStage([entry("One", "7", false)])).change == .update(destId: "8"))
+        // sent in the source's order
+        #expect(sent(try written(mobiles, source, TransformContext()).json).map(\.name) == ["One", "New", "Two"])
+    }
+
+    @Test("The storage quota's size only counts while the quota is on")
+    func storageQuota() {
+        func quota(_ on: Bool, _ size: Int) -> [String: Any] {
+            preStage([]).merging(["useStorageQuotaSize": on, "storageQuotaSizeMegabytes": size]) { $1 }
+        }
+        #expect(compare(mobiles, source: quota(false, 4096), destination: quota(false, 1024)).change == .unchanged(destId: "8"))
+        #expect(compare(mobiles, source: quota(true, 4096), destination: quota(true, 1024)).change == .update(destId: "8"))
+        #expect(compare(mobiles, source: quota(true, 1024), destination: quota(false, 1024)).change == .update(destId: "8"))
+    }
+
     @Test("A mobile device PreStage always has a names block with a list; a computer PreStage never gets one")
     func alwaysABlock() throws {
         let bare: [String: Any] = ["id": "1", "displayName": "X", "siteId": "-1"]

@@ -102,15 +102,17 @@ API roles and clients, and package files below.
 - **License attachments** on licensed software: the licenses are copied, the
   attached files aren’t (the run report warns).
 - **Secrets the API won’t return**: the directory binding, LDAP, file share
-  (read/write and read-only) and PreStage Recovery Lock passwords are taken
-  from **Settings › Secrets**. Without one, a new object is created with a
-  placeholder password (the row warns; change it on the destination), but an
-  existing one is never updated with it: such an Update of an LDAP server,
-  directory binding or PreStage with a manual Recovery Lock is Blocked until
-  the password is in Settings › Secrets. A policy that sets a local account
+  (read/write and read-only), PreStage admin and PreStage Recovery Lock
+  passwords are taken from **Settings › Secrets**. Without one, a new object
+  is created with a placeholder password (the row warns; change it on the
+  destination), but an existing one is never updated with it: such an Update
+  of an LDAP server, a directory binding, or a computer PreStage with a local
+  admin account or a manual Recovery Lock is Blocked until the password is in
+  Settings › Secrets. A new PreStage gets no placeholder for its admin
+  password: the row warns, and you set it on the destination. A policy that sets a local account
   password is created with a placeholder and never updated (its password
-  can’t be read); change it in Jamf Pro. PreStage admin, SMTP, single sign-on
-  and webhook passwords must be re-entered on the destination.
+  can’t be read); change it in Jamf Pro. SMTP, single sign-on and webhook
+  passwords must be re-entered on the destination.
 - **Blueprints with a hidden password**: Jamf returns a Wi-Fi password, and an
   EAP network’s user name, password and outer identity, as asterisks. Such a
   Blueprint is Blocked when it would be created or updated, with the payload
@@ -158,6 +160,12 @@ API roles and clients, and package files below.
    plans the next run.
 
 ![The Run confirmation: copy to the destination tenant, with the counts to create, update, leave unchanged and blocked, and a Copy 2 Changes button](docs/screenshot-confirm.png)
+
+Jamf sometimes answers a PreStage update with a server error although it saved
+the change. The app then reads the PreStage back: the same as planned counts as
+updated, with a note in the report; anything else counts as failed. When it
+can’t be read back, the PreStage shows as **Not Confirmed**: the update may have
+been saved, and **Resume Run** checks it again.
 
 Every run, also a stopped one, saves a report to the **Run Reports** folder;
 **Show Report in Finder** opens it from the run window, Clone Tenant’s Run
@@ -240,7 +248,8 @@ zip, quit, and swap the app in Applications.
 
 - **Connections**: your tenants and whether each one is Protected.
 - **Secrets**: the passwords the API never returns (directory binding, LDAP,
-  file share read/write and read-only, PreStage Recovery Lock).
+  file share read/write and read-only, PreStage admin, PreStage Recovery
+  Lock).
 - **Export**: save payloads during runs.
 - **Updates**: the daily update check.
 

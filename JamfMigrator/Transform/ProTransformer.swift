@@ -366,6 +366,11 @@ enum ProTransformer {
 
         if type.key == "mobiledeviceprestages" {
             out["names"] = preStageNames(out["names"] as? [String: Any], context: context)
+            // an update resets the quota's size while the quota is off, so
+            // the size only counts when it is on
+            if context.isForComparison, out["useStorageQuotaSize"] as? Bool != true {
+                out["storageQuotaSizeMegabytes"] = nil
+            }
         }
 
         // ADE instance: devices belong to each tenant's own token
@@ -497,13 +502,19 @@ enum ProTransformer {
     /// the block, and for a name without `id` and `used` (WATCHLIST.md), so
     /// there is always a block and every name gets both: the destination's own
     /// values for a name it already has, "-1" and false for any other. The
-    /// source's values are never sent, and a comparison leaves both out.
+    /// source's values are never sent, and a comparison leaves both out. It
+    /// leaves out the order too: Jamf returns the names by their `id`,
+    /// whatever order they were sent in.
     private static func preStageNames(_ source: [String: Any]?, context: TransformContext) -> [String: Any] {
         var names = source ?? ["assignNamesUsing": "Default Names", "deviceNamePrefix": "", "deviceNameSuffix": "",
                                "singleDeviceName": "", "manageNames": false, "deviceNamingConfigured": false]
         // a name can be in the list twice: each entry on the destination is used once
         var available = context.destPreStageNames
-        names["prestageDeviceNames"] = (names["prestageDeviceNames"] as? [[String: Any]] ?? []).map { entry -> [String: Any] in
+        var list = names["prestageDeviceNames"] as? [[String: Any]] ?? []
+        if context.isForComparison {
+            list.sort { ($0["deviceName"] as? String ?? "") < ($1["deviceName"] as? String ?? "") }
+        }
+        names["prestageDeviceNames"] = list.map { entry -> [String: Any] in
             var entry = entry
             entry["id"] = nil
             entry["used"] = nil

@@ -15,3 +15,11 @@ Ideas for later releases. Nothing here is decided until the owner picks it.
 - **Enrollment customization panes:** copy the single sign-on, LDAP and text panes (`pro/v1/enrollment-customization/{id}/all|sso|ldap|text`) with the customization, and its branding image. Today only the customization itself is copied, with a warning.
 - **Custom privilege sets of Jamf Pro user accounts:** the Jamf Pro API has no privilege list; read and write it over the Classic API (`accounts/userid`) so a Custom account arrives with its privileges. Today it is copied with a warning.
 - **Disk encryption configurations:** migrate them (Classic `diskencryptionconfigurations`) or map them by name, so a policy that applies one can be copied. Today such a policy is Blocked.
+
+## From the live checks of 2026-12-31
+
+What Jamf Pro 11.35.0 does with an update that leaves a password out is in [WATCHLIST.md](WATCHLIST.md). Until one of these is picked, the app keeps blocking these updates.
+
+- **LDAP servers and directory bindings:** update without the password when the account name stays the same, as Jamf then keeps the stored one. Keep the block when the account name changes.
+- **Policies with a local account:** leave the `accounts` list out of the update when the accounts are the same on both tenants, as Jamf then keeps the account and its password. Never send an account without its password: Jamf refuses the update but clears the stored password. Keep the block when the accounts differ.
+- **Distribution points:** update with a `PATCH` (`application/merge-patch+json`) without the passwords instead of a `PUT`, as Jamf then keeps all four. Keep the block when a user name changes.
