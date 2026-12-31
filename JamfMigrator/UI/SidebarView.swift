@@ -128,7 +128,7 @@ struct PreflightSummary: View {
             ForEach([("No permission", preflight.missingPermissionTypes),
                      ("Not found", preflight.notFoundTypes),
                      ("Couldn’t check", preflight.uncheckedTypes)].filter { !$0.1.isEmpty }, id: \.0) { title, keys in
-                Text("\(title): \(PreflightReport.displayNames(keys))")
+                Text("\(title): \(preflight.names(keys))")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }

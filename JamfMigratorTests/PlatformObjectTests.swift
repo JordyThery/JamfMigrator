@@ -56,7 +56,7 @@ struct PreStageTransformTests {
          "customPackageDistributionPointId": "-2",
          "locationInformation": ["id": "1", "buildingId": "1", "departmentId": "3", "versionLock": 3],
          "purchasingInformation": ["id": "1", "versionLock": 2],
-         "accountSettings": ["id": "1", "adminAccountEnabled": true, "versionLock": 2]]
+         "accountSettings": ["id": "1", "localAdminAccountEnabled": true, "versionLock": 2]]
     }
 
     @Test func createRemapsEverythingAndStripsLocks() throws {

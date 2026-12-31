@@ -157,6 +157,8 @@ struct ObjectType: Identifiable, Sendable {
     var secretTagPrefix: String?
     var id: String { key }
 
+    var isPreStage: Bool { ["computerprestages", "mobiledeviceprestages"].contains(key) }
+
     /// The secret values in a payload of this type, longest first.
     func secretValues(in text: String) -> [String] {
         guard let secretTagPrefix else { return [] }

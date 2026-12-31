@@ -686,6 +686,7 @@ final class AppState {
         ("ldap", "LDAP bind password"),
         ("fsrw", "File share read/write password"),
         ("fsro", "File share read-only password"),
+        ("prestageadmin", "PreStage admin password"),
         ("recoverylock", "PreStage Recovery Lock password"),
     ]
 
@@ -719,9 +720,9 @@ final class AppState {
     }
 
     /// Settings › Secrets; demo runs never read them (the Keychain), so
-    /// they write the placeholder.
+    /// they work as if none are set.
     /// - Throws: `SecretStoreError` when the Keychain can't read one: a
-    ///   Preview or run then stops rather than writing the placeholder.
+    ///   Preview or run then stops rather than working as if it isn't set.
     private func serviceSecrets() throws -> [String: String] {
         guard !demo.isOn else { return [:] }
         var secrets = [String: String]()
@@ -916,7 +917,12 @@ final class AppState {
                     ? "Run finished: \(Plural.count(report.deletedCount, "object")) deleted."
                     : "Run finished: \(Plural.count(report.entries.count, "object")) processed.", false)
         }
-        return ("Run finished with \(Plural.count(failures.count, "object")) \(notDone). Resume Run retries them.", true)
+        let unconfirmed = failures.filter { $0.status.isNotConfirmed }.count
+        if unconfirmed == failures.count {
+            return ("Run finished with \(Plural.count(unconfirmed, "object")) not confirmed. Resume Run checks again.", true)
+        }
+        let confirmed = "Run finished with \(Plural.count(failures.count - unconfirmed, "object")) \(notDone)"
+        return (confirmed + (unconfirmed > 0 ? " and \(unconfirmed) not confirmed" : "") + ". Resume Run retries them.", true)
     }
 
     // MARK: Run

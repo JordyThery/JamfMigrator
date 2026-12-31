@@ -21,7 +21,7 @@ struct TransformContext: Sendable {
     /// Source object names by id, per registry key (to resolve id-only references).
     var sourceNamesById: [String: [String: String]] = [:]
     /// Service-account secrets from Settings, by key ("bind", "ldap", "fsrw",
-    /// "fsro", "recoverylock").
+    /// "fsro", "prestageadmin", "recoverylock").
     var secrets: [String: String] = [:]
     /// Which registry keys are part of this run (networksegments blanks the
     /// SUS reference when software update servers aren't migrated).
@@ -38,6 +38,9 @@ struct TransformContext: Sendable {
     /// For PreStage updates: the destination's nested block ids, which a PUT
     /// must echo (a POST sends "-1").
     var destPreStageIds: [String: String] = [:]
+    /// For mobile device PreStage updates: the destination's own device
+    /// names, whose `id` and `used` a PUT must send back.
+    var destPreStageNames: [PreStageDeviceName] = []
     /// Single sign-on: the switches already on at the destination; the
     /// source's other switches are written off.
     var destEnabledFlags: Set<String> = []
@@ -88,6 +91,14 @@ struct SelfServiceIcon: Sendable, Equatable {
     /// A policy's Self Service display name — an icon-only PUT resets it to
     /// the policy name, so assign echoes it back.
     var displayName: String = ""
+}
+
+/// An entry of a mobile device PreStage's names list, as its tenant has it.
+struct PreStageDeviceName: Sendable, Equatable {
+    let name: String
+    let id: String
+    /// Whether Jamf already gave the name to a device.
+    let used: Bool
 }
 
 struct TransformedObject: Sendable {

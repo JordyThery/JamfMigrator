@@ -195,14 +195,15 @@ actor MigrationEngine {
             let ref = ObjectRef(id: entry.objectId, name: entry.name)
 
             // resume: skip objects an interrupted run already finished
-            if let previous = await journal.status(type: type.key, objectId: ref.id), previous.isDone {
+            let previous = await journal.status(type: type.key, objectId: ref.id)
+            if let previous, previous.isDone {
                 report.add(type: type, ref: ref, status: previous)
                 progress?(ProgressEvent(type: type.key, objectName: ref.name,
                                         completed: completed, total: ticked.count, status: previous))
                 continue
             }
 
-            let (status, warnings) = await runObject(type, entry: entry, plan: plan, plannedCreates: creates)
+            let (status, warnings) = await runObject(type, entry: entry, plan: plan, plannedCreates: creates, previous: previous)
             if stopReason != nil {
                 // nothing was written for this object; it stays as it is
                 return
@@ -237,13 +238,16 @@ actor MigrationEngine {
         default:
             return "is no longer what Preview showed"
         }
-        if planned.sourceDigest != now.sourceDigest { return "changed on the source since Preview" }
+        // the destination first: a PreStage's source digest holds the
+        // destination's versionLocks, so it changes with the destination too
         if planned.destDigest != now.destDigest { return "changed on the destination since Preview" }
+        if planned.sourceDigest != now.sourceDigest { return "changed on the source since Preview" }
         return nil
     }
 
     private func runObject(_ type: ObjectType, entry: ObjectPlan, plan: MigrationPlan,
-                           plannedCreates: [String: Set<String>]) async -> (ObjectStatus, [String]) {
+                           plannedCreates: [String: Set<String>],
+                           previous: ObjectStatus? = nil) async -> (ObjectStatus, [String]) {
         let ref = ObjectRef(id: entry.objectId, name: entry.name)
         // an object this one needs from the same run must exist now: if its
         // create failed, this row isn't written with a missing reference
@@ -289,6 +293,14 @@ actor MigrationEngine {
                                                           secrets: secrets, included: plan.typeKeys, mappings: mappings,
                                                           unreadable: unreadableLists, destinationVersion: destinationVersion,
                                                           signedInUsername: signedInUsername))
+            // Resume Run of an update that couldn't be confirmed: when it was
+            // saved after all, it is done and isn't "changed since Preview"
+            // (the digests can't tell: they hold the versionLocks a save changes)
+            if previous?.isNotConfirmed == true, case .update(let destId) = entry.change, destId == existingDestId,
+               let destPayload,
+               case .unchanged = compareAsVerify(type, ref: ref, source: payload, destId: destId, destination: destPayload, plan: plan).change {
+                return (.updated(destId: destId), entry.warnings + [Self.confirmedLater])
+            }
             if let change = Self.changeSincePreview(planned: entry, now: now) {
                 stop(type, ref, change)
                 return (.failed(reason: "Not written"), [])
@@ -311,10 +323,11 @@ actor MigrationEngine {
                     context.destProfileUUID = ClassicXML.value(of: "uuid", in: ClassicXML.value(of: "general", in: xml))
                 }
                 // PreStage PUTs must echo the destination's versionLocks
-                if ["computerprestages", "mobiledeviceprestages"].contains(type.key),
+                if type.isPreStage,
                    case .json(let destJson)? = destPayload {
                     context.destVersionLocks = MigrationPlanner.versionLocks(in: destJson)
                     context.destPreStageIds = MigrationPlanner.nestedIds(in: destJson)
+                    context.destPreStageNames = ProTransformer.deviceNames(in: destJson)
                 }
                 if type.key == "sso", case .json(let destJson)? = destPayload {
                     context.destEnabledFlags = ProTransformer.enabledFlags(in: destJson)
@@ -373,7 +386,7 @@ actor MigrationEngine {
                 }
 
                 let destId: String
-                do {
+                write: do {
                     destId = try await write(object, type: type, action: action)
                 } catch is CancellationError {
                     // the benchmark's delete for the Replace already happened
@@ -387,6 +400,20 @@ actor MigrationEngine {
                     var reason = Self.blankingOut(hidden, in: error.localizedDescription)
                     if type.key == "compliancebenchmarks", (error as? JamfPlatform.APIError)?.status == 409 {
                         reason = "A benchmark with this title already exists on the destination (\(reason))."
+                    }
+                    if type.isPreStage, case .update(let updatedId) = action, Self.mayHaveBeenSaved(error) {
+                        // the answer doesn't say whether it was saved; the destination does
+                        switch await readBack(type, ref: ref, source: payload, destId: updatedId, plan: plan) {
+                        case .saved:
+                            warnings.append(Self.savedDespiteError(error, body: object.body))
+                            destId = updatedId
+                            break write
+                        case .differs(let fields):
+                            return (.failed(reason: "\(reason) The PreStage was read back and isn’t the same as planned\(Self.naming(fields))."), warnings)
+                        case .unreadable(let problem):
+                            let problem = Self.blankingOut(hidden, in: problem)
+                            return (.notConfirmed(reason: "The update may have been saved: \(reason) The PreStage couldn’t be read back to check (\(problem)). Resume Run checks it again."), warnings)
+                        }
                     }
                     if deletedForReplace {
                         reason = "Deleted on the destination, but the new copy couldn’t be created: \(reason) Preview again to create it."
@@ -408,6 +435,91 @@ actor MigrationEngine {
             return (.failed(reason: Self.blankingOut(secretValues + Array(secrets.values), in: error.localizedDescription)), [])
         }
     }
+
+    // MARK: A PreStage update without a clear answer
+
+    /// What the destination shows after such an update.
+    private enum ReadBack {
+        case saved
+        /// The fields that differ, never their values.
+        case differs([String])
+        case unreadable(String)
+    }
+
+    /// Whether a failed update may still have been saved: a server error (the
+    /// Platform API answers 500 to PreStage updates it saves, see
+    /// WATCHLIST.md) or a connection that ended without an answer (a timeout,
+    /// a drop, a cancellation). A refused sign-in or request wasn't, nor one
+    /// that certainly never reached Jamf, nor one whose sign-in got no answer:
+    /// the update was then refused (401) or never sent.
+    static func mayHaveBeenSaved(_ error: any Error) -> Bool {
+        switch (error as? JamfPlatform.APIError)?.kind {
+        case .status(let status, _, _, _, _): (500..<600).contains(status)
+        case .transport(_, let path, let code, _):
+            !neverReachedCodes.contains(code)
+                && path.split(separator: "?").first?.lowercased().hasSuffix("token") != true
+        default: false
+        }
+    }
+
+    /// Connection errors after which Jamf certainly didn't get the request:
+    /// no connection, a refused certificate, or a request macOS didn't send.
+    /// Not `secureConnectionFailed`: mostly a failed handshake, but it can't
+    /// be told apart from a secure connection that broke after sending.
+    static let neverReachedCodes: Set<URLError.Code> = [
+        .notConnectedToInternet, .cannotFindHost, .dnsLookupFailed, .cannotConnectToHost,
+        .serverCertificateUntrusted, .serverCertificateHasBadDate, .serverCertificateHasUnknownRoot,
+        .serverCertificateNotYetValid, .clientCertificateRejected, .clientCertificateRequired,
+        .appTransportSecurityRequiresSecureConnection, .badURL, .unsupportedURL,
+    ]
+
+    /// Reads the updated object back and compares it as Verify does.
+    private func readBack(_ type: ObjectType, ref: ObjectRef, source payload: ObjectPayload, destId: String,
+                          plan: MigrationPlan) async -> ReadBack {
+        do {
+            let saved = try await ObjectLister.detail(type, id: destId, on: dest)
+            let compared = compareAsVerify(type, ref: ref, source: payload, destId: destId, destination: saved, plan: plan)
+            if case .unchanged = compared.change { return .saved }
+            return .differs(compared.diff.map(\.path))
+        } catch is CancellationError {
+            return .unreadable("Stop ended the check")
+        } catch {
+            return .unreadable(error.localizedDescription)
+        }
+    }
+
+    /// " (supportPhoneNumber, names#count and 2 more)"; "" without any.
+    static func naming(_ fields: [String]) -> String {
+        guard !fields.isEmpty else { return "" }
+        let more = fields.count > 3 ? " and \(fields.count - 3) more" : ""
+        return " (\(fields.prefix(3).joined(separator: ", "))\(more))"
+    }
+
+    /// The comparison Verify makes: with the destination's objects as they
+    /// are now, nothing planned.
+    private func compareAsVerify(_ type: ObjectType, ref: ObjectRef, source payload: ObjectPayload, destId: String,
+                         destination: ObjectPayload, plan: MigrationPlan) -> ObjectPlan {
+        MigrationPlanner.compare(
+            type, ref: ref, sourcePayload: payload, destId: destId, destPayload: destination,
+            inputs: MigrationPlanner.ComparisonInputs(destIdsByName: destIdsByName, destNamesById: destNamesById,
+                                                      sourceNamesById: sourceNamesById, plannedCreates: [:],
+                                                      secrets: secrets, included: plan.typeKeys, mappings: mappings,
+                                                      unreadable: unreadableLists, destinationVersion: destinationVersion,
+                                                      signedInUsername: signedInUsername))
+    }
+
+    /// The run report's note on an update that was saved without a clear answer.
+    static func savedDespiteError(_ error: any Error, body: Data) -> String {
+        let answer = (error as? JamfPlatform.APIError)?.status.map { "Jamf answered HTTP \($0)" } ?? "The connection dropped"
+        var note = "\(answer), but the update was saved: the PreStage was read back and is the same as planned."
+        let sent = String(decoding: body, as: UTF8.self)
+        if sent.contains(#""adminPassword""#) || sent.contains(#""recoveryLockPassword""#) {
+            note += " Jamf doesn’t return passwords, so those couldn’t be checked."
+        }
+        return note
+    }
+
+    static let confirmedLater = "The update couldn’t be confirmed at first; the PreStage was read back later and is the same as planned."
 
     /// `text` with each of `values` replaced by JTKit's placeholder, so a
     /// reason keeps what went wrong ("Duplicate name") but not the secret.
@@ -448,7 +560,10 @@ actor MigrationEngine {
                                            contentType: object.contentType,
                                            accept: accept,
                                            privileges: type.access.privileges(for: type.updateMethod),
-                                           withholdsContents: type.secretTagPrefix != nil)
+                                           withholdsContents: type.secretTagPrefix != nil,
+                                           // never repeated after a server error: when the first
+                                           // one was saved, the repeat fails on the old versionLock
+                                           repeating: type.isPreStage ? .standard : nil)
             return destId
         }
 

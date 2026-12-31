@@ -77,12 +77,12 @@ struct SecretsSettings: View {
     var body: some View {
         Form {
             if appState.demo.isOn {
-                Label("Demo Mode is on. These are your real passwords; demo runs write the placeholder instead.",
+                Label("Demo Mode is on. These are your real passwords; demo runs don’t use them and work as if none are set.",
                       systemImage: "testtube.2")
                     .font(.callout)
                     .foregroundStyle(.secondary)
             }
-            Text("The API never returns these passwords. When set here, runs write them to the destination instead of the “\(placeholderSecret)” placeholder.")
+            Text(Self.explanation)
                 .font(.callout)
                 .foregroundStyle(.secondary)
             ForEach(AppState.serviceSecretKeys, id: \.key) { entry in
@@ -98,6 +98,13 @@ struct SecretsSettings: View {
 
     /// The tab's name, for links that open it (Clone Tenant's Prepare step).
     static let tabName = "Secrets"
+
+    /// What a run does with these passwords, and without them.
+    static let explanation = """
+        The API never returns these passwords. When set here, runs write them to new and updated objects.
+
+        Without one, a new LDAP server, directory binding or manual Recovery Lock gets the “\(placeholderSecret)” placeholder, and a new file share or PreStage admin account is created without its password: set the real one on the destination. An update that needs a missing password is Blocked.
+        """
 }
 
 private struct ServiceSecretField: View {
