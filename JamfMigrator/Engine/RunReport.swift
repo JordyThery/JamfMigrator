@@ -79,10 +79,16 @@ struct RunReport: Codable, Sendable {
         entries.filter { !$0.status.isDone }
     }
 
-    /// Only the real failures — what a resumed run would retry. Blocked
-    /// entries are by design and must not keep a journal alive.
+    /// Only what a resumed run would retry: the real failures and the writes
+    /// that couldn't be confirmed. Blocked entries are by design and must not
+    /// keep a journal alive.
     var retryableFailures: [RunReportEntry] {
-        entries.filter { if case .failed = $0.status { true } else { false } }
+        entries.filter {
+            switch $0.status {
+            case .failed, .notConfirmed: true
+            default: false
+            }
+        }
     }
 
     /// The objects a delete run actually deleted.
@@ -185,18 +191,21 @@ struct RunReportFile {
             default: false
             }
         }
-        let failed = report.retryableFailures
+        let failed = report.retryableFailures.filter { !$0.status.isNotConfirmed }
+        let notConfirmed = report.retryableFailures.filter { $0.status.isNotConfirmed }
 
         var counts = mode == .copy
             ? ["Created \(created.count)", "Updated \(updated.count)"]
             : ["Deleted \(deleted.count)"]
         counts += ["Skipped \(skipped.count)", "Failed \(failed.count)"]
+        if !notConfirmed.isEmpty { counts.append("Not confirmed \(notConfirmed.count)") }
         lines.append(counts.joined(separator: " · "))
         if report.entries.isEmpty {
             lines += ["", "Nothing was done."]
         }
 
         section("Failed", failed, into: &lines)
+        section("Not Confirmed", notConfirmed, into: &lines)
         section("Skipped", skipped, into: &lines)
         section("Created", created, into: &lines)
         section("Updated", updated, into: &lines)
@@ -236,7 +245,7 @@ struct RunReportFile {
         case .created(let destId), .updated(let destId): " → id \(destId) on the destination"
         case .unchanged: ": unchanged"
         case .deleted: ""
-        case .blocked(let reason), .failed(let reason): ": \(reason)"
+        case .blocked(let reason), .failed(let reason), .notConfirmed(let reason): ": \(reason)"
         }
     }
 

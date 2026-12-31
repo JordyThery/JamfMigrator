@@ -220,7 +220,7 @@ actor MigrationPlanner {
                case .xml(let destXml)? = destPayload {
                 context.destProfileUUID = ClassicXML.value(of: "uuid", in: ClassicXML.value(of: "general", in: destXml))
             }
-            if ["computerprestages", "mobiledeviceprestages"].contains(type.key),
+            if type.isPreStage,
                case .json(let destJson)? = destPayload {
                 context.destVersionLocks = versionLocks(in: destJson)
                 context.destPreStageIds = nestedIds(in: destJson)

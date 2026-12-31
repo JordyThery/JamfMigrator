@@ -597,7 +597,7 @@ private struct RunStep: View {
                 if !report.failures.isEmpty {
                     // which objects, and Jamf's reason: whether Resume can help
                     VStack(alignment: .leading, spacing: 8) {
-                        Text(NotDoneRow.heading(appState.mode))
+                        Text(NotDoneRow.heading(appState.mode, report))
                             .font(.headline)
                             .accessibilityAddTraits(.isHeader)
                         if let note = NotDoneRow.blockedNote(report) {

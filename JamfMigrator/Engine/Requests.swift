@@ -54,6 +54,8 @@ extension JamfPlatform.Client {
     /// Blueprints and Compliance Benchmarks exist only behind the gateway.
     var supportsPlatformEndpoints: Bool { server == .platformAPI }
 
+    /// - Parameter repeating: when the request is sent again after a server
+    ///   error or a network drop; nil follows the method (`HTTPMethod.repeating`).
     func send(_ method: HTTPMethod,
               _ path: String,
               query: [URLQueryItem] = [],
@@ -61,7 +63,8 @@ extension JamfPlatform.Client {
               contentType: String? = nil,
               accept: String? = nil,
               privileges: [JamfPro.Privilege] = [],
-              withholdsContents: Bool = false) async throws -> HTTPResponse {
+              withholdsContents: Bool = false,
+              repeating: HTTPRequest.Repeating? = nil) async throws -> HTTPResponse {
         try await send(HTTPRequest(method: method.rawValue,
                                    path: path,
                                    query: query,
@@ -69,7 +72,7 @@ extension JamfPlatform.Client {
                                    accept: accept,
                                    contentType: contentType,
                                    headers: method.isWrite ? ["Accept-Encoding": "identity"] : [:],
-                                   repeating: method.repeating,
+                                   repeating: repeating ?? method.repeating,
                                    withholdsContents: withholdsContents),
                        privileges: privileges)
     }

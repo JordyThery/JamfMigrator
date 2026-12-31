@@ -362,17 +362,10 @@ enum ProTransformer {
         if case .update = context.action { isUpdate = true } else { isUpdate = false }
 
         out["profileUuid"] = nil
+        var updateBlockReasons = [String]()
 
-        // the device names list: each entry's id and whether it was used are
-        // the source tenant's own (never compared, never sent)
-        if var names = out["names"] as? [String: Any], let list = names["prestageDeviceNames"] as? [[String: Any]] {
-            names["prestageDeviceNames"] = list.map { entry -> [String: Any] in
-                var entry = entry
-                entry["id"] = nil
-                entry["used"] = nil
-                return entry
-            }
-            out["names"] = names
+        if type.key == "mobiledeviceprestages" {
+            out["names"] = preStageNames(out["names"] as? [String: Any], context: context)
         }
 
         // ADE instance: devices belong to each tenant's own token
@@ -409,8 +402,20 @@ enum ProTransformer {
         if var accounts = out["accountSettings"] as? [String: Any] {
             accounts["id"] = isUpdate ? (context.destPreStageIds["accountSettings"] ?? "-1") : "-1"
             accounts["versionLock"] = isUpdate ? (context.destVersionLocks["accountSettings"] ?? 0) : 0
+            // the local admin account's password is never returned, and the
+            // API doesn't say whether an update without it keeps it: taken
+            // from Settings › Secrets, or the update is Blocked
+            accounts["adminPassword"] = nil
+            let hasLocalAdmin = accounts["localAdminAccountEnabled"] as? Bool == true
+            if hasLocalAdmin, let secret = context.secrets["prestageadmin"] {
+                accounts["adminPassword"] = secret
+            } else {
+                if hasLocalAdmin && isUpdate {
+                    updateBlockReasons.append("Set the PreStage admin password in Settings › Secrets.")
+                }
+                warnings.append("The admin password isn’t returned by the API; set it on the destination PreStage.")
+            }
             out["accountSettings"] = accounts
-            warnings.append("The admin password isn’t returned by the API; set it on the destination PreStage.")
         }
         out["versionLock"] = isUpdate ? context.destVersionLocks["root"] : nil
 
@@ -462,14 +467,13 @@ enum ProTransformer {
         // Secrets; without one a create writes a placeholder, and an update is
         // Blocked, as it would replace the password set on the destination
         // (decided by Jordy on 2026-12-17)
-        var updateBlockReason: String? = nil
         if out["enableRecoveryLock"] as? Bool == true,
            "\(out["recoveryLockPasswordType"] ?? "")" == "MANUAL" {
             if let secret = context.secrets["recoverylock"] {
                 out["recoveryLockPassword"] = secret
             } else if isUpdate {
                 out["recoveryLockPassword"] = nil
-                updateBlockReason = "Set the Recovery Lock password in Settings › Secrets."
+                updateBlockReasons.append("Set the Recovery Lock password in Settings › Secrets.")
             } else {
                 out["recoveryLockPassword"] = placeholderSecret
                 warnings.append("The Recovery Lock password isn’t returned by the API; a placeholder is written. Change it on the destination.")
@@ -483,9 +487,46 @@ enum ProTransformer {
         do {
             let body = try JSONSerialization.data(withJSONObject: out, options: [.sortedKeys])
             return .write(TransformedObject(body: body, contentType: "application/json", warnings: warnings,
-                                            updateBlockReason: updateBlockReason))
+                                            updateBlockReason: updateBlockReasons.isEmpty ? nil : updateBlockReasons.joined(separator: " ")))
         } catch {
             return .blocked(reason: "The payload couldn’t be encoded: \(error.localizedDescription)")
+        }
+    }
+
+    /// A mobile device PreStage's names block. Jamf Pro answers 500 without
+    /// the block, and for a name without `id` and `used` (WATCHLIST.md), so
+    /// there is always a block and every name gets both: the destination's own
+    /// values for a name it already has, "-1" and false for any other. The
+    /// source's values are never sent, and a comparison leaves both out.
+    private static func preStageNames(_ source: [String: Any]?, context: TransformContext) -> [String: Any] {
+        var names = source ?? ["assignNamesUsing": "Default Names", "deviceNamePrefix": "", "deviceNameSuffix": "",
+                               "singleDeviceName": "", "manageNames": false, "deviceNamingConfigured": false]
+        // a name can be in the list twice: each entry on the destination is used once
+        var available = context.destPreStageNames
+        names["prestageDeviceNames"] = (names["prestageDeviceNames"] as? [[String: Any]] ?? []).map { entry -> [String: Any] in
+            var entry = entry
+            entry["id"] = nil
+            entry["used"] = nil
+            if context.isForComparison { return entry }
+            if case .update = context.action,
+               let index = available.firstIndex(where: { $0.name == entry["deviceName"] as? String }) {
+                let own = available.remove(at: index)
+                entry["id"] = own.id
+                entry["used"] = own.used
+            } else {
+                entry["id"] = "-1"
+                entry["used"] = false
+            }
+            return entry
+        }
+        return names
+    }
+
+    /// The device names a mobile device PreStage has, with their own `id` and `used`.
+    static func deviceNames(in json: [String: Any]) -> [PreStageDeviceName] {
+        ((json["names"] as? [String: Any])?["prestageDeviceNames"] as? [[String: Any]] ?? []).compactMap { entry in
+            guard let name = entry["deviceName"] as? String, let id = entry["id"], !(id is NSNull) else { return nil }
+            return PreStageDeviceName(name: name, id: "\(id)", used: entry["used"] as? Bool ?? false)
         }
     }
 

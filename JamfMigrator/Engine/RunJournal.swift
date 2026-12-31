@@ -15,18 +15,25 @@ enum ObjectStatus: Codable, Equatable, Sendable {
     case deleted
     case blocked(reason: String)
     case failed(reason: String)
+    /// The write may have been carried out, but the destination couldn't be
+    /// read to tell. Resume Run checks it again.
+    case notConfirmed(reason: String)
+
+    var isNotConfirmed: Bool {
+        if case .notConfirmed = self { true } else { false }
+    }
 
     var isDone: Bool {
         switch self {
         case .created, .updated, .unchanged, .deleted: true
-        case .blocked, .failed: false
+        case .blocked, .failed, .notConfirmed: false
         }
     }
 
     var destId: String? {
         switch self {
         case .created(let id), .updated(let id), .unchanged(let id): id
-        case .deleted, .blocked, .failed: nil
+        case .deleted, .blocked, .failed, .notConfirmed: nil
         }
     }
 }

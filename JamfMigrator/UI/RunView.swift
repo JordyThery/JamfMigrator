@@ -251,7 +251,7 @@ struct NotDoneRow: View {
 
     static func reason(_ status: ObjectStatus) -> String? {
         switch status {
-        case .failed(let reason), .blocked(let reason): reason
+        case .failed(let reason), .blocked(let reason), .notConfirmed(let reason): reason
         default: nil
         }
     }
@@ -264,8 +264,9 @@ struct NotDoneRow: View {
     }
 
     /// The section's name for these objects: one phrase in every place.
-    static func heading(_ mode: RunMode) -> String {
-        mode == .delete ? "Not Deleted" : "Not Written"
+    static func heading(_ mode: RunMode, _ report: RunReport? = nil) -> String {
+        if mode == .delete { return "Not Deleted" }
+        return report?.entries.contains { $0.status.isNotConfirmed } == true ? "Not Written or Not Confirmed" : "Not Written"
     }
 }
 
@@ -293,7 +294,7 @@ struct ReportSummary: View {
                         NotDoneRow(entry: entry)
                     }
                 } header: {
-                    Text(NotDoneRow.heading(mode))
+                    Text(NotDoneRow.heading(mode, report))
                 } footer: {
                     if let note = NotDoneRow.blockedNote(report) {
                         Text(note)
@@ -328,7 +329,7 @@ struct ReportSummary: View {
 
     /// "3 created, 1 updated, 12 unchanged"; "Nothing to do" when empty.
     static func summary(for entries: [RunReportEntry]) -> String {
-        var created = 0, updated = 0, unchanged = 0, deleted = 0, failed = 0, blocked = 0
+        var created = 0, updated = 0, unchanged = 0, deleted = 0, failed = 0, blocked = 0, notConfirmed = 0
         for entry in entries {
             switch entry.status {
             case .created: created += 1
@@ -336,6 +337,7 @@ struct ReportSummary: View {
             case .unchanged: unchanged += 1
             case .deleted: deleted += 1
             case .failed: failed += 1
+            case .notConfirmed: notConfirmed += 1
             case .blocked: blocked += 1
             }
         }
@@ -346,6 +348,7 @@ struct ReportSummary: View {
         if deleted > 0 { parts.append("\(deleted) deleted") }
         if blocked > 0 { parts.append("\(blocked) blocked") }
         if failed > 0 { parts.append("\(failed) failed") }
+        if notConfirmed > 0 { parts.append("\(notConfirmed) not confirmed") }
         return parts.isEmpty ? "Nothing to do" : parts.joined(separator: ", ")
     }
 }
@@ -366,6 +369,7 @@ struct RunStatusBadge: View {
         case .deleted: "Deleted"
         case .blocked: "Blocked"
         case .failed: "Failed"
+        case .notConfirmed: "Not Confirmed"
         }
     }
 
@@ -377,6 +381,7 @@ struct RunStatusBadge: View {
         case .deleted: .red
         case .blocked: .orange
         case .failed: .red
+        case .notConfirmed: .orange
         }
     }
 }

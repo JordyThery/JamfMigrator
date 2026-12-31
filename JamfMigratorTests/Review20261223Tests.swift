@@ -144,16 +144,6 @@ struct ReviewTransformTests {
         #expect(object.contentType == "application/merge-patch+json")
     }
 
-    @Test func preStageDeviceNamesLoseTheirIds() throws {
-        let source: [String: Any] = ["id": "1", "displayName": "iPads", "versionLock": 1,
-                                     "names": ["assignNamesUsing": "List of Names",
-                                               "prestageDeviceNames": [["id": "31", "deviceName": "iPad-01", "used": true]]]]
-        let object = try write(ProTransformer.transform(type: ObjectRegistry.type("mobiledeviceprestages")!, json: source,
-                                                        context: TransformContext()))
-        let names = try json(object)["names"] as? [String: Any]
-        #expect(names?["prestageDeviceNames"] as? [[String: String]] == [["deviceName": "iPad-01"]])
-    }
-
     @Test func aPatchTitlesMissingSiteIsWarned() throws {
         var context = TransformContext()
         context.sourceNamesById = ["sites": ["2": "HQ"]]
