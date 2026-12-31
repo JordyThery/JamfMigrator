@@ -260,7 +260,8 @@ struct NotDoneRow: View {
     /// retries only the failed ones.
     static func blockedNote(_ report: RunReport) -> String? {
         guard report.failures.contains(where: { if case .blocked = $0.status { true } else { false } }) else { return nil }
-        return "Blocked objects are left out by design; Resume Run retries only the failed ones."
+        let unconfirmed = report.failures.contains { $0.status.isNotConfirmed }
+        return "Blocked objects are left out by design; Resume Run retries only the failed\(unconfirmed ? " and not confirmed" : "") ones."
     }
 
     /// The section's name for these objects: one phrase in every place.

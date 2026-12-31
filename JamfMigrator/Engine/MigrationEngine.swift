@@ -238,8 +238,10 @@ actor MigrationEngine {
         default:
             return "is no longer what Preview showed"
         }
-        if planned.sourceDigest != now.sourceDigest { return "changed on the source since Preview" }
+        // the destination first: a PreStage's source digest holds the
+        // destination's versionLocks, so it changes with the destination too
         if planned.destDigest != now.destDigest { return "changed on the destination since Preview" }
+        if planned.sourceDigest != now.sourceDigest { return "changed on the source since Preview" }
         return nil
     }
 
@@ -296,7 +298,7 @@ actor MigrationEngine {
             // (the digests can't tell: they hold the versionLocks a save changes)
             if previous?.isNotConfirmed == true, case .update(let destId) = entry.change, destId == existingDestId,
                let destPayload,
-               matches(type, ref: ref, source: payload, destId: destId, destination: destPayload, plan: plan) {
+               case .unchanged = compareAsVerify(type, ref: ref, source: payload, destId: destId, destination: destPayload, plan: plan).change {
                 return (.updated(destId: destId), entry.warnings + [Self.confirmedLater])
             }
             if let change = Self.changeSincePreview(planned: entry, now: now) {
@@ -406,8 +408,8 @@ actor MigrationEngine {
                             warnings.append(Self.savedDespiteError(error, body: object.body))
                             destId = updatedId
                             break write
-                        case .notSaved:
-                            return (.failed(reason: "\(reason) The PreStage was read back and isn’t the same as planned."), warnings)
+                        case .differs(let fields):
+                            return (.failed(reason: "\(reason) The PreStage was read back and isn’t the same as planned\(Self.naming(fields))."), warnings)
                         case .unreadable(let problem):
                             let problem = Self.blankingOut(hidden, in: problem)
                             return (.notConfirmed(reason: "The update may have been saved: \(reason) The PreStage couldn’t be read back to check (\(problem)). Resume Run checks it again."), warnings)
@@ -439,18 +441,20 @@ actor MigrationEngine {
     /// What the destination shows after such an update.
     private enum ReadBack {
         case saved
-        case notSaved
+        /// The fields that differ, never their values.
+        case differs([String])
         case unreadable(String)
     }
 
     /// Whether a failed update may still have been saved: a server error (the
     /// Platform API answers 500 to PreStage updates it saves, see
     /// WATCHLIST.md) or a connection that dropped. A refused sign-in or
-    /// request wasn't.
+    /// request wasn't, nor one that never reached a server.
     static func mayHaveBeenSaved(_ error: any Error) -> Bool {
         switch (error as? JamfPlatform.APIError)?.kind {
         case .status(let status, _, _, _, _): (500..<600).contains(status)
-        case .transport: true
+        case .transport(_, _, let code, _):
+            ![.notConnectedToInternet, .cannotFindHost, .dnsLookupFailed, .cannotConnectToHost].contains(code)
         default: false
         }
     }
@@ -460,25 +464,34 @@ actor MigrationEngine {
                           plan: MigrationPlan) async -> ReadBack {
         do {
             let saved = try await ObjectLister.detail(type, id: destId, on: dest)
-            return matches(type, ref: ref, source: payload, destId: destId, destination: saved, plan: plan) ? .saved : .notSaved
+            let compared = compareAsVerify(type, ref: ref, source: payload, destId: destId, destination: saved, plan: plan)
+            if case .unchanged = compared.change { return .saved }
+            return .differs(compared.diff.map(\.path))
+        } catch is CancellationError {
+            return .unreadable("Stop ended the check")
         } catch {
             return .unreadable(error.localizedDescription)
         }
     }
 
-    /// Whether Verify would find the object Unchanged: compared with the
-    /// destination's objects as they are now, nothing planned.
-    private func matches(_ type: ObjectType, ref: ObjectRef, source payload: ObjectPayload, destId: String,
-                         destination: ObjectPayload, plan: MigrationPlan) -> Bool {
-        let result = MigrationPlanner.compare(
+    /// " (supportPhoneNumber, names#count and 2 more)"; "" without any.
+    static func naming(_ fields: [String]) -> String {
+        guard !fields.isEmpty else { return "" }
+        let more = fields.count > 3 ? " and \(fields.count - 3) more" : ""
+        return " (\(fields.prefix(3).joined(separator: ", "))\(more))"
+    }
+
+    /// The comparison Verify makes: with the destination's objects as they
+    /// are now, nothing planned.
+    private func compareAsVerify(_ type: ObjectType, ref: ObjectRef, source payload: ObjectPayload, destId: String,
+                         destination: ObjectPayload, plan: MigrationPlan) -> ObjectPlan {
+        MigrationPlanner.compare(
             type, ref: ref, sourcePayload: payload, destId: destId, destPayload: destination,
             inputs: MigrationPlanner.ComparisonInputs(destIdsByName: destIdsByName, destNamesById: destNamesById,
                                                       sourceNamesById: sourceNamesById, plannedCreates: [:],
                                                       secrets: secrets, included: plan.typeKeys, mappings: mappings,
                                                       unreadable: unreadableLists, destinationVersion: destinationVersion,
                                                       signedInUsername: signedInUsername))
-        if case .unchanged = result.change { return true }
-        return false
     }
 
     /// The run report's note on an update that was saved without a clear answer.

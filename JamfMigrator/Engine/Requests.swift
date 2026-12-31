@@ -19,7 +19,7 @@ enum HTTPMethod: String, Sendable {
 
     /// PUT replaces a whole record and DELETE removes one, so sending either
     /// twice does no harm: JTKit retries them after a server error, as it
-    /// does reads.
+    /// does reads. A PreStage's PUT is the exception (`MigrationEngine.write`).
     var isIdempotent: Bool { self == .get || self == .put || self == .delete }
 
     /// How JTKit may repeat it. A DELETE repeated after a server error or a
